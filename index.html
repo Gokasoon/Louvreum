@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Louvreum — 10 œuvres du Louvre, où et quand ?</title>
+  <meta name="description" content="Jeu quotidien inspiré d'Anthropeum à partir des collections du musée du Louvre : observez 10 œuvres et leurs matériaux, puis replacez-les sur la carte et dans le temps.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" id="btnHome" type="button" title="Retour à l'accueil">
+        <span class="brand-mark" aria-hidden="true">❖</span>
+        <span class="brand-name">LOUVREUM</span>
+      </button>
+
+      <div class="topbar-center" id="topbarProgress"></div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btnHelp" type="button" title="Règles du jeu" aria-label="Règles du jeu">?</button>
+        <button class="icon-btn" id="btnTheme" type="button" title="Changer de thème" aria-label="Changer de thème">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ========== INTRO / HOME ========== -->
+    <section id="viewIntro" class="intro-shell">
+      <div class="card intro-card">
+        <p class="eyebrow">Collections du musée du Louvre</p>
+        <h1 class="intro-title">Dix œuvres. Cinq millénaires d'histoire.</h1>
+        <p class="intro-lead">
+          Pour chaque œuvre, vous ne voyez que sa <strong>photographie</strong> et ses <strong>matériaux</strong>.
+          Placez son lieu de création sur la carte muette et choisissez son siècle sur la frise.
+        </p>
+
+        <div class="daily-box" id="dailyBox">
+          <div class="daily-meta">
+            <span class="daily-pill">Défi du jour</span>
+            <span id="dailyDateLabel" class="muted"></span>
+          </div>
+          <div id="dailyStatus" class="daily-status"></div>
+          <div class="cta-row">
+            <button class="btn btn-primary" id="btnPlayDaily" type="button">Jouer le défi du jour</button>
+            <button class="btn btn-secondary" id="btnPlayFree" type="button">Partie libre (aléatoire)</button>
+          </div>
+        </div>
+
+        <div class="stats-strip" id="statsStrip">
+          <div class="stat-item">
+            <span class="stat-val" id="statCollection">—</span>
+            <span class="stat-lbl">œuvres vérifiées</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="statDepts">8</span>
+            <span class="stat-lbl">départements</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="statStreak">0</span>
+            <span class="stat-lbl">série en cours</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="statBest">—</span>
+            <span class="stat-lbl">meilleur score</span>
+          </div>
+        </div>
+
+        <p class="intro-footnote">
+          Données et photographies issues des notices officielles de
+          <a href="https://collections.louvre.fr/" target="_blank" rel="noopener">collections.louvre.fr</a>.
+          Usage pédagogique et non commercial.
+        </p>
+      </div>
+    </section>
+
+    <!-- ========== GAME ========== -->
+    <section id="viewGame" class="game-shell hide">
+      <div class="round-dots" id="roundDots" aria-label="Progression des 10 manches"></div>
+
+      <div class="game-grid">
+        <!-- Left: Artwork & Materials / Reveal Cartel -->
+        <article class="card artwork-card">
+          <div class="img-stage" id="imgStage">
+            <div class="img-loader" id="imgLoader">Chargement de l'œuvre…</div>
+            <img id="artworkImg" alt="Œuvre du musée du Louvre à identifier" referrerpolicy="no-referrer" class="hide">
+            <button class="zoom-fab hide" id="btnZoom" type="button" title="Agrandir l'œuvre">
+              <span>🔍</span> Agrandir
+            </button>
+          </div>
+
+          <div class="materials-block" id="materialsBlock">
+            <div class="block-label">Matériaux &amp; techniques</div>
+            <p class="materials-text" id="materialsText">—</p>
+          </div>
+
+          <div class="cartel-block hide" id="cartelBlock">
+            <div class="cartel-dept" id="cartelDept"></div>
+            <h2 class="cartel-title" id="cartelTitle"></h2>
+            <p class="cartel-artist" id="cartelArtist"></p>
+            <p class="cartel-origin" id="cartelOrigin"></p>
+            <p class="cartel-room" id="cartelRoom"></p>
+            <div class="cartel-footer">
+              <span class="cartel-credit" id="cartelCredit"></span>
+              <a class="cartel-link" id="cartelLink" target="_blank" rel="noopener">Fiche officielle du Louvre ↗</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Right: Interactive Map + Actions + Result -->
+        <div class="play-col">
+          <div class="card map-card">
+            <div class="panel-header">
+              <span class="block-label">Où cette œuvre a-t-elle été créée ?</span>
+              <span class="hint-text" id="mapHint">Cliquez sur la carte pour poser votre repère</span>
+            </div>
+            <div class="map-wrap">
+              <div id="map"></div>
+              <div class="map-controls-tr">
+                <button class="map-ctrl-btn" id="btnMapStyle" type="button" title="Passer en carte relief sans noms">Relief</button>
+                <button class="map-ctrl-btn map-reset-btn" id="btnResetMap" type="button" title="Recentrer la carte">⌖</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card time-card">
+            <div class="panel-header">
+              <span class="block-label">À quelle époque ? (au siècle près)</span>
+              <strong class="era-display" id="eraDisplay">—</strong>
+            </div>
+
+            <div class="slider-row">
+              <button class="step-btn" id="btnEraMinus" type="button" title="Siècle précédent" aria-label="Siècle précédent">−</button>
+              <div class="slider-wrap">
+                <input id="eraSlider" type="range" min="0" max="54" step="1" value="35" aria-label="Choix du siècle">
+                <div class="era-marker hide" id="eraTargetMarker" title="Siècle réel"></div>
+              </div>
+              <button class="step-btn" id="btnEraPlus" type="button" title="Siècle suivant" aria-label="Siècle suivant">+</button>
+            </div>
+            <div class="era-ticks" id="eraTicks"></div>
+
+            <div class="action-bar">
+              <button class="btn btn-primary btn-wide" id="btnValidate" type="button" disabled>
+                Valider ma réponse
+              </button>
+              <button class="btn btn-primary btn-wide hide" id="btnNext" type="button">
+                Œuvre suivante →
+              </button>
+            </div>
+
+            <div class="result-banner hide" id="resultBanner">
+              <div class="score-pills">
+                <div class="score-pill">
+                  <span class="score-pill-lbl">Lieu</span>
+                  <strong id="resGeoDist">—</strong>
+                  <span class="score-pill-pts" id="resGeoPts"></span>
+                </div>
+                <div class="score-pill">
+                  <span class="score-pill-lbl">Époque</span>
+                  <strong id="resTimeDiff">—</strong>
+                  <span class="score-pill-pts" id="resTimePts"></span>
+                </div>
+                <div class="score-pill score-pill-total">
+                  <span class="score-pill-lbl">Manche</span>
+                  <strong id="resRoundTotal">—</strong>
+                  <span class="score-pill-pts">/ 5 000</span>
+                </div>
+              </div>
+              <p class="res-compare" id="resCompare"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== END / SUMMARY ========== -->
+    <section id="viewEnd" class="end-shell hide">
+      <div class="card end-card">
+        <p class="eyebrow" id="endModeLabel">Défi du jour</p>
+        <h2 class="end-rank" id="endRank">—</h2>
+        <div class="end-score-big" id="endTotal">0</div>
+        <div class="muted">sur 50 000 points</div>
+
+        <div class="share-box">
+          <pre class="share-grid" id="shareGrid"></pre>
+          <div class="cta-row">
+            <button class="btn btn-primary" id="btnShare" type="button">📋 Copier mon score</button>
+            <button class="btn btn-secondary" id="btnPlayAgainFree" type="button">Nouvelle partie libre</button>
+            <button class="btn btn-ghost" id="btnEndHome" type="button">Accueil</button>
+          </div>
+          <span class="share-feedback" id="shareFeedback" role="status" aria-live="polite"></span>
+        </div>
+
+        <h3 class="recap-heading">Récapitulatif des 10 œuvres</h3>
+        <div class="recap-list" id="recapList"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========== IMAGE LIGHTBOX ========== -->
+  <div class="modal-backdrop hide" id="lightboxModal" role="dialog" aria-modal="true" aria-label="Vue agrandie de l'œuvre">
+    <button class="modal-close" id="btnCloseLightbox" type="button" aria-label="Fermer">✕</button>
+    <div class="lightbox-body">
+      <img id="lightboxImg" alt="Vue agrandie de l'œuvre" referrerpolicy="no-referrer">
+      <p class="lightbox-mat" id="lightboxMat"></p>
+    </div>
+  </div>
+
+  <!-- ========== HELP MODAL ========== -->
+  <div class="modal-backdrop hide" id="helpModal" role="dialog" aria-modal="true" aria-label="Règles du jeu">
+    <div class="card help-card">
+      <div class="help-head">
+        <h2>Comment jouer à Louvreum ?</h2>
+        <button class="icon-btn" id="btnCloseHelp" type="button" aria-label="Fermer">✕</button>
+      </div>
+      <ol class="help-list">
+        <li><strong>Observez l'œuvre</strong> (cliquez dessus pour l'agrandir) et lisez ses <strong>matériaux &amp; techniques</strong>.</li>
+        <li><strong>Placez un repère sur la carte muette</strong> à l'endroit où vous pensez qu'elle a été créée.</li>
+        <li><strong>Choisissez le siècle de création</strong> sur la frise chronologique (de l'Antiquité au XIX<sup>e</sup> siècle).</li>
+        <li><strong>Score par œuvre (max 5 000 pts) :</strong> jusqu'à <strong>2 500 pts</strong> pour la précision géographique et <strong>2 500 pts</strong> pour la précision chronologique.</li>
+      </ol>
+      <p class="muted" style="margin-top:12px">
+        Le <strong>Défi du jour</strong> propose chaque jour 10 œuvres identiques pour tous les joueurs.
+        La <strong>Partie libre</strong> tire 10 œuvres variées au hasard dans toute la collection.
+      </p>
+      <p class="muted" style="margin-top:8px;font-size:12px">
+        Astuce clavier : flèches ← / → pour ajuster le siècle, Entrée pour valider ou passer à l'œuvre suivante.
+      </p>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="data/artworks.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Louvreum – Où et quand ?</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f1e7;--fg:#241c15;--card:#fffdf8;--ac:#8c2f1b;--mut:#7a6c5d;--bd:#ddd2bf}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1713;--fg:#f1e8d8;--card:#2a231c;--ac:#e0894f;--mut:#a89a86;--bd:#44392e}}
+*{box-sizing:border-box}
+body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--bg);color:var(--fg)}
+header{padding:14px 20px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--bd)}
+h1{margin:0;font-size:22px;letter-spacing:.04em}
+.mut{color:var(--mut);font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.hide{display:none!important}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px}
+.intro{max-width:560px;margin:40px auto;text-align:center}
+button{font:inherit;background:var(--ac);color:#fff;border:0;border-radius:8px;padding:11px 22px;cursor:pointer;font-size:16px}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.sec{background:transparent;color:var(--fg);border:1px solid var(--bd)}
+.grid{display:grid;grid-template-columns:1fr 1.3fr;gap:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.imgbox{height:340px;display:flex;align-items:center;justify-content:center;background:#0002;border-radius:8px;overflow:hidden}
+.imgbox img{max-width:100%;max-height:100%;object-fit:contain}
+.ph{padding:20px;text-align:center;color:var(--mut)}
+#timecard{margin-top:16px}
+.tt{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tt b{font-size:22px;color:var(--ac)}
+#slider{height:40px;margin:6px 0 0;-webkit-appearance:none;appearance:none;background:transparent}
+#slider::-webkit-slider-runnable-track{height:10px;background:var(--bd);border-radius:6px}
+#slider::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border-radius:50%;background:var(--ac);border:3px solid var(--card)}
+#slider::-moz-range-track{height:10px;background:var(--bd);border-radius:6px}
+#slider::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--ac);border:3px solid var(--card)}
+#ticks{position:relative;height:36px;margin:0 14px}
+.tk{position:absolute;transform:translateX(-50%);font-size:12px;color:var(--mut);text-align:center;white-space:nowrap}
+.tk i{display:block;width:1px;height:8px;background:var(--mut);margin:0 auto 2px}
+.zb{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:4px}.zb button{padding:2px 10px;background:var(--card)}
+#map{height:340px;border-radius:8px;border:1px solid var(--bd)}
+.row{margin-top:14px}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.yr{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:6px}
+.yr input[type=number]{width:100px;font:inherit;padding:6px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--fg)}
+.res{margin-top:14px;line-height:1.5}
+.res b{color:var(--ac)}
+.rec div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd);gap:10px}
+.big{font-size:44px;color:var(--ac);margin:8px 0}
+a{color:var(--ac)}
+</style>
+</head>
+<body>
+<header><h1>LOUVREUM</h1><span class="mut" id="prog"></span></header>
+<main>
+ <section id="intro" class="card intro">
+  <h2>Dix œuvres. Cinq mille ans d'histoire.</h2>
+  <p>Pour chaque œuvre du musée du Louvre, placez sur la carte le lieu où elle a été créée et choisissez son siècle de création. Le défi du jour propose chaque jour 10 nouvelles œuvres, les mêmes pour tous les joueurs ; la partie libre tire 10 œuvres au hasard parmi toute la collection. Plus vous êtes proche, plus vous marquez de points (jusqu'à 5 000 par œuvre).</p>
+  <p id="daylab" class="mut"></p><button onclick="start('daily')">Défi du jour</button> <button class="sec" onclick="start('free')">Partie libre</button>
+ </section>
+
+ <section id="game" class="hide">
+  <div class="grid">
+   <div class="card"><div class="imgbox" id="imgbox"></div>
+    <div class="row" id="meta" style="font-size:14px"></div></div>
+   <div class="card">
+    <div style="position:relative"><div id="map"></div><div class="zb"><button class="sec" onclick="zoom(.6)">+</button><button class="sec" onclick="zoom(1.6)">−</button></div></div>
+    <div class="row" style="text-align:center"><button id="ok" disabled onclick="validate()">Valider</button> <button id="next" class="hide" onclick="next()">Suivant</button></div>
+    <div id="res" class="res"></div>
+   </div>
+  </div>
+  <div class="card" id="timecard">
+   <div class="tt"><span class="mut">Époque de création (au siècle près)</span><b id="era"></b></div>
+   <input id="slider" type="range" min="0" max="49" step="1" value="35">
+   <div id="ticks"></div>
+  </div>
+ </section>
+
+ <section id="end" class="card intro hide">
+  <h2>Session terminée</h2>
+  <div class="big" id="total"></div>
+  <div class="mut">sur 50 000 points</div>
+  <div class="rec row" id="rec" style="text-align:left"></div>
+  <div class="mut" id="endlab"></div><div class="row"><button onclick="start('free')">Partie libre</button> <button class="sec" onclick="home()">Accueil</button></div>
+ </section>
+</main>
+
+<script>
+/* ===== Données =====
+ y: année (négatif = av. J.-C.), lat/lng: lieu de création, f: fichier Wikimedia Commons
+ (ou remplacez par img:"URL" pour utiliser n'importe quelle image, ex. collections.louvre.fr) */
+const W=[
+{t:"La Joconde",a:"Léonard de Vinci",p:"Florence",lat:43.77,lng:11.26,y:1510,f:"Mona_Lisa,_by_Leonardo_da_Vinci,_from_C2RMF_retouched.jpg"},
+{t:"Vénus de Milo",a:"Alexandros d'Antioche (attr.)",p:"Milos, Grèce",lat:36.72,lng:24.43,y:-130,f:"Venus_de_Milo_Louvre_Ma399_n4.jpg"},
+{t:"La Liberté guidant le peuple",a:"Eugène Delacroix",p:"Paris",lat:48.86,lng:2.34,y:1830,f:"Eugène_Delacroix_-_Le_28_Juillet._La_Liberté_guidant_le_peuple.jpg"},
+{t:"Code de Hammurabi",a:"Babylonie",p:"Sippar / Babylone, Irak",lat:32.54,lng:44.42,y:-1754,f:"Milkau_Oberer_Teil_Stele_Codex_Hammurapi.jpg"},
+{t:"Victoire de Samothrace",a:"Grèce hellénistique",p:"Samothrace, Grèce",lat:40.49,lng:25.53,y:-190,f:"Nike_of_Samothrake_Louvre_Ma2369_n4.jpg"},
+{t:"Les Noces de Cana",a:"Véronèse",p:"Venise",lat:45.44,lng:12.33,y:1563,f:"Paolo_Veronese_-_Wedding_Feast_at_Cana_-_Google_Art_Project.jpg"},
+{t:"Le Radeau de la Méduse",a:"Théodore Géricault",p:"Paris",lat:48.86,lng:2.34,y:1819,f:"JEAN_LOUIS_THÉODORE_GÉRICAULT_-_La_Balsa_de_la_Medusa_(Museo_del_Louvre,_1818-19).jpg"},
+{t:"La Dentellière",a:"Johannes Vermeer",p:"Delft, Pays-Bas",lat:52.01,lng:4.36,y:1669,f:"Johannes_Vermeer_-_The_lacemaker_-_WGA24686.jpg"},
+{t:"Le Sacre de Napoléon",a:"Jacques-Louis David",p:"Paris",lat:48.86,lng:2.34,y:1807,f:"Jacques-Louis_David,_The_Coronation_of_Napoleon_(1805-1807).jpg"},
+{t:"La Grande Odalisque",a:"Ingres",p:"Rome",lat:41.9,lng:12.5,y:1814,f:"Jean_Auguste_Dominique_Ingres,_La_Grande_Odalisque,_1814.jpg"},
+{t:"Stèle de victoire de Naram-Sin",a:"Akkad",p:"Mésopotamie (Sippar)",lat:33.05,lng:44.25,y:-2250,f:"Victory_stele_of_Naram-Sin.jpg"},
+{t:"Pierrot, dit Gilles",a:"Antoine Watteau",p:"Paris",lat:48.86,lng:2.34,y:1719,f:"Pierrot,_formerly_known_as_Gilles_-_Antoine_Watteau.jpg"},
+{t:"Cavalier Rampin",a:"Grèce archaïque",p:"Athènes",lat:37.97,lng:23.72,y:-550,f:"Cavalier_Rampin_Louvre_Ma3104.jpg"},
+{t:"Esclave mourant",a:"Michel-Ange",p:"Rome",lat:41.9,lng:12.5,y:1513,f:"Michelangelo,_Dying_Slave,_1513-1516,_Louvre_Museum.jpg"},
+{t:"Psyché ranimée par le baiser de l'Amour",a:"Antonio Canova",p:"Rome",lat:41.9,lng:12.5,y:1793,f:"Psyche_Revived_by_Cupid's_Kiss.jpg"},
+{t:"Grand Sphinx de Tanis",a:"Égypte, Ancien Empire",p:"Tanis, Égypte",lat:30.98,lng:31.88,y:-2600,f:"Grand_Sphinx_de_Tanis_Louvre.jpg"},
+{t:"La Belle Ferronnière",a:"Léonard de Vinci (atelier)",p:"Milan",lat:45.46,lng:9.19,y:1495,f:"Leonardo_da_Vinci_-_La_Belle_Ferronnière.jpg"},
+{t:"Le Bain turc",a:"Ingres",p:"Paris",lat:48.86,lng:2.34,y:1862,f:"Jean-Auguste-Dominique_Ingres,_Le_Bain_Turc,_1862.jpg"},
+{t:"La Vierge aux rochers",a:"Léonard de Vinci",p:"Milan",lat:45.46,lng:9.19,y:1486,f:"Leonardo_da_Vinci_-_Virgin_of_the_Rocks_(Louvre).jpg"},
+{t:"Frise des archers",a:"Empire achéménide",p:"Suse, Iran",lat:32.19,lng:48.24,y:-510,f:"Archers_Darius_Louvre_AOD488.jpg"},
+/* --- 40 œuvres supplémentaires (d = description affichée si l'image est indisponible) --- */
+{t:"Stèle de Mésha",a:"Royaume de Moab",p:"Dibon, Jordanie",lat:31.5,lng:35.78,y:-840,d:"Stèle de basalte noir arrondie, couverte de lignes d'écriture alphabétique ancienne."},
+{t:"Le Scribe accroupi",a:"Égypte, Ancien Empire",p:"Saqqarah, Égypte",lat:29.87,lng:31.22,y:-2500,d:"Statue peinte d'un homme assis en tailleur, un papyrus déroulé sur les genoux, aux yeux incrustés."},
+{t:"Statue de Gudéa",a:"Cité de Lagash",p:"Tello (Girsu), Irak",lat:31.42,lng:46.17,y:-2120,d:"Statue de diorite d'un prince assis, mains jointes, vêtu d'un long manteau couvert d'inscriptions."},
+{t:"Stèle des Vautours",a:"Cité de Lagash",p:"Tello (Girsu), Irak",lat:31.42,lng:46.17,y:-2450,d:"Stèle de calcaire en fragments : soldats en phalange, vautours emportant des têtes d'ennemis."},
+{t:"L'Intendant Ebih-Il",a:"Royaume de Mari",p:"Mari, Syrie",lat:34.55,lng:40.89,y:-2400,d:"Petite statue d'albâtre d'un homme assis, jupe en laine, mains jointes, yeux immenses incrustés."},
+{t:"Taureau androcéphale ailé",a:"Empire assyrien",p:"Khorsabad, Irak",lat:36.51,lng:43.22,y:-710,d:"Colossal taureau de pierre à tête d'homme barbu coiffé d'une tiare, avec des ailes et cinq pattes."},
+{t:"Séti Ier et la déesse Hathor",a:"Égypte, Nouvel Empire",p:"Thèbes, Égypte",lat:25.74,lng:32.6,y:-1280,d:"Bas-relief peint : un pharaon face à une déesse coiffée de cornes et d'un disque solaire."},
+{t:"Le Lion de Babylone",a:"Empire néo-babylonien",p:"Babylone, Irak",lat:32.54,lng:44.42,y:-575,d:"Lion marchant, en briques émaillées blanches et jaunes sur fond bleu."},
+{t:"La Dame d'Auxerre",a:"Grèce archaïque",p:"Crète, Grèce",lat:35.2,lng:24.9,y:-640,d:"Petite statue de calcaire d'une femme debout, main sur la poitrine, coiffure en perruque géométrique."},
+{t:"Cratère d'Antée d'Euphronios",a:"Euphronios",p:"Athènes",lat:37.97,lng:23.72,y:-510,d:"Grand vase grec à figures rouges : un héros soulève un géant du sol."},
+{t:"Portrait de momie du Fayoum",a:"Égypte romaine",p:"Fayoum, Égypte",lat:29.3,lng:30.84,y:130,d:"Portrait peint à la cire sur bois d'un visage réaliste, aux grands yeux, destiné à une momie."},
+{t:"Ivoire Barberini",a:"Empire byzantin",p:"Constantinople",lat:41.01,lng:28.98,y:525,d:"Plaque d'ivoire sculptée : un empereur à cheval, un ange et des figures tributaires."},
+{t:"Vierge à l'Enfant de la Sainte-Chapelle",a:"Art gothique",p:"Paris",lat:48.86,lng:2.34,y:1260,d:"Statuette d'ivoire d'une Vierge couronnée, hanchée, portant l'Enfant."},
+{t:"Les Pèlerins d'Emmaüs",a:"Rembrandt",p:"Amsterdam",lat:52.37,lng:4.9,y:1648,d:"Peinture sombre : un homme rompt le pain à table, devant deux disciples saisis."},
+{t:"Le Bœuf écorché",a:"Rembrandt",p:"Amsterdam",lat:52.37,lng:4.9,y:1655,d:"Peinture d'une carcasse de bœuf suspendue dans un atelier, chairs rouge sang."},
+{t:"La Mort de la Vierge",a:"Le Caravage",p:"Rome",lat:41.9,lng:12.5,y:1606,d:"Grande peinture sombre : une femme allongée, pâle, entourée d'hommes en deuil sous un rideau rouge."},
+{t:"Les Mendiants",a:"Pieter Bruegel l'Ancien",p:"Bruxelles",lat:50.85,lng:4.35,y:1568,d:"Minuscule peinture de cinq infirmes aux béquilles, coiffés de papier, dans une cour."},
+{t:"Charles Ier à la chasse",a:"Antoon van Dyck",p:"Londres",lat:51.51,lng:-0.13,y:1635,d:"Portrait d'un roi debout, élégant, chapeau et cape, un cheval derrière lui dans un paysage."},
+{t:"Le Concert champêtre",a:"Titien (attr.)",p:"Venise",lat:45.44,lng:12.33,y:1509,d:"Deux hommes habillés, deux femmes nues, une flûte et un luth dans un paysage pastoral."},
+{t:"La Diseuse de bonne aventure",a:"Georges de La Tour",p:"Lunéville",lat:48.59,lng:6.5,y:1635,d:"Une vieille lit la main d'un jeune homme tandis que ses complices lui volent sa bourse."},
+{t:"Les Bergers d'Arcadie",a:"Nicolas Poussin",p:"Rome",lat:41.9,lng:12.5,y:1638,d:"Trois bergers et une femme déchiffrent une inscription sur un tombeau dans un paysage."},
+{t:"L'Embarquement pour Cythère",a:"Antoine Watteau",p:"Paris",lat:48.86,lng:2.34,y:1717,d:"Couples galants en costume de soie se dirigeant vers un bateau, des putti volant au-dessus."},
+{t:"La Raie",a:"Jean Siméon Chardin",p:"Paris",lat:48.86,lng:2.34,y:1728,d:"Nature morte : un poisson plat éventré suspendu, un chat guettant des huîtres."},
+{t:"Le Serment des Horaces",a:"Jacques-Louis David",p:"Rome",lat:41.9,lng:12.5,y:1784,d:"Trois frères tendent le bras vers des épées tenues par leur père, devant des femmes en pleurs."},
+{t:"L'Enlèvement des Sabines",a:"Jacques-Louis David",p:"Paris",lat:48.86,lng:2.34,y:1799,d:"Des femmes s'interposent entre deux armées, un guerrier nu brandit un bouclier."},
+{t:"La Barque de Dante",a:"Eugène Delacroix",p:"Paris",lat:48.86,lng:2.34,y:1822,d:"Deux hommes sur une barque traversent un fleuve infernal parmi des damnés qui s'accrochent."},
+{t:"Les Femmes d'Alger dans leur appartement",a:"Eugène Delacroix",p:"Paris",lat:48.86,lng:2.34,y:1834,d:"Trois femmes en tenues orientales assises dans un intérieur, une servante qui s'éloigne."},
+{t:"Louis XIV en costume de sacre",a:"Hyacinthe Rigaud",p:"Paris",lat:48.86,lng:2.34,y:1701,d:"Portrait en pied d'un roi à la perruque, manteau fleurdelisé, jambes en avant."},
+{t:"La Belle Jardinière",a:"Raphaël",p:"Florence",lat:43.77,lng:11.26,y:1507,d:"Peinture d'une Vierge assise dans un paysage entre l'Enfant et le petit saint Jean."},
+{t:"Portrait de Baldassare Castiglione",a:"Raphaël",p:"Rome",lat:41.9,lng:12.5,y:1515,d:"Portrait d'un homme barbu au béret, en fourrure, regard doux, fond neutre."},
+{t:"Portrait d'Érasme",a:"Hans Holbein le Jeune",p:"Bâle",lat:47.56,lng:7.59,y:1523,d:"Portrait de profil d'un savant en bonnet, écrivant, mains posées sur un livre."},
+{t:"Autoportrait au chardon",a:"Albrecht Dürer",p:"Strasbourg",lat:48.58,lng:7.75,y:1493,d:"Portrait d'un jeune homme à bonnet rouge tenant une branche de chardon."},
+{t:"L'Astronome",a:"Johannes Vermeer",p:"Delft",lat:52.01,lng:4.36,y:1668,d:"Un homme en robe bleue se penche vers un globe céleste posé sur une table."},
+{t:"Le Prêteur et sa femme",a:"Quentin Metsys",p:"Anvers",lat:51.22,lng:4.4,y:1514,d:"Un homme pèse des pièces tandis que sa femme tourne les pages d'un livre enluminé."},
+{t:"Diane d'Anet",a:"Atelier de Jean Goujon",p:"Anet, France",lat:48.86,lng:1.44,y:1550,d:"Groupe de marbre : une déesse nue allongée contre un cerf, tenant un arc."},
+{t:"Les Chevaux de Marly",a:"Guillaume Coustou",p:"Marly-le-Roi, France",lat:48.87,lng:2.09,y:1745,d:"Deux chevaux cabrés en marbre, retenus par des palefreniers nus."},
+{t:"La Vierge au lapin",a:"Titien",p:"Venise",lat:45.44,lng:12.33,y:1530,d:"Peinture d'une Vierge accroupie caressant un lapin blanc, avec l'Enfant, sainte Catherine et un berger."},
+{t:"Le Bénédicité",a:"Jean Siméon Chardin",p:"Paris",lat:48.86,lng:2.34,y:1740,d:"Une mère prépare le repas de deux enfants qui joignent les mains avant de manger."},
+{t:"Marie de Médicis débarquant à Marseille",a:"Pierre Paul Rubens",p:"Anvers",lat:51.22,lng:4.4,y:1625,d:"Immense peinture : une reine descend d'une galère, accueillie par des nymphes et des tritons."},
+{t:"Madame Récamier",a:"Jacques-Louis David",p:"Paris",lat:48.86,lng:2.34,y:1800,d:"Portrait inachevé d'une femme en robe blanche allongée sur un canapé antique, fond gris."}
+];
+/* --- 140 œuvres supplémentaires : [titre, auteur, lieu, lat, lng, année, description] --- */
+const MORE=[
+["Statue de la déesse Sekhmet","Égypte, Nouvel Empire","Thèbes, Égypte",25.72,32.66,-1370,"Statue de granit noir d'une femme à tête de lionne, couronnée d'un disque solaire."],
+["Karomama, divine adoratrice d'Amon","Égypte, Troisième Période intermédiaire","Thèbes, Égypte",25.72,32.66,-850,"Statuette de bronze incrustée d'or et d'argent : une femme debout, bras tendus, en robe moulante."],
+["Zodiaque de Dendéra","Égypte ptolémaïque","Dendérah, Égypte",26.14,32.67,-50,"Grand relief circulaire de pierre, porté par des figures, couvert de constellations et de signes."],
+["Chapelle funéraire d'Akhethétep","Égypte, Ancien Empire","Saqqarah, Égypte",29.87,31.22,-2400,"Salle de pierre couverte de bas-reliefs de scènes agricoles et d'offrandes."],
+["Stèle de la princesse Néfertiabet","Égypte, Ancien Empire","Gizeh, Égypte",29.98,31.13,-2590,"Petite dalle de calcaire peinte d'une femme assise devant une table d'offrandes."],
+["Le roi Hammurabi en adoration","Babylone ancienne","Larsa, Irak",31.32,45.65,-1750,"Statuette de bronze d'un homme barbu agenouillé, une main levée devant le visage."],
+["Vase d'argent d'Entemena","Cité de Lagash","Tello (Girsu), Irak",31.42,46.17,-2400,"Vase d'argent à pied de cuivre, gravé d'aigles à tête de lion et de bovidés."],
+["Sarcophage des Époux","Étrurie","Cerveteri, Italie",41.99,12.1,-520,"Cercueil en terre cuite : un couple souriant allongé sur un lit de banquet."],
+["Hydrie de Caeré","Étrurie","Cerveteri, Italie",41.99,12.1,-525,"Grand vase à anses peint de scènes mythologiques : un héros et un roi égyptien."],
+["Plaque Laborde des cavaliers","Atelier de Phidias","Athènes",37.97,23.72,-440,"Fragment de frise de marbre : des cavaliers en procession au galop."],
+["Figurine de Tanagra","Béotie","Tanagra, Grèce",38.32,23.53,-300,"Petite statuette de terre cuite d'une femme drapée, chapeautée, tenant un éventail."],
+["Trésor de Boscoreale","Rome antique","Boscoreale, Italie",40.77,14.48,1,"Ensemble de vaisselle d'argent : coupes ornées de squelettes, plats et gobelets."],
+["Vase Borghèse","Art néo-attique","Athènes",37.97,23.72,-50,"Grand cratère de marbre décoré d'un cortège dansant de bacchantes et de satyres."],
+["Icône du Christ et de l'abbé Ména","Égypte copte","Baouît, Égypte",27.6,30.77,600,"Panneau peint : le Christ pose un bras sur l'épaule d'un abbé, deux figures de face."],
+["Sarcophage d'Eshmunazor II","Phénicie","Sidon, Liban",33.56,35.37,-500,"Cercueil de basalte noir en forme de momie, visage humain, inscription phénicienne."],
+["Buste funéraire palmyrénien","Palmyre","Palmyre, Syrie",34.55,38.27,150,"Buste de calcaire d'une femme voilée, parée de bijoux, avec inscription araméenne."],
+["Portrait de Jean le Bon","École française","Paris",48.86,2.34,1360,"Petit portrait de profil d'un roi barbu sur fond doré."],
+["Parement de Narbonne","Atelier parisien","Paris",48.86,2.34,1375,"Tissu de soie peint en grisaille : une Crucifixion entourée de scènes de la Passion."],
+["Pietà de Villeneuve-lès-Avignon","Enguerrand Quarton","Villeneuve-lès-Avignon, France",43.97,4.79,1455,"Grande peinture sur fond d'or : un Christ mort soutenu par la Vierge, un donateur à droite."],
+["Portrait de Charles VII","Jean Fouquet","Tours",47.39,0.69,1450,"Portrait d'un roi de face, bonnet et manteau rouge, entre deux rideaux verts."],
+["François Ier (Clouet)","Jean Clouet","Paris",48.86,2.34,1530,"Portrait d'un roi barbu au béret, en pourpoint de brocart."],
+["Gabrielle d'Estrées et une de ses sœurs","École de Fontainebleau","Fontainebleau, France",48.4,2.7,1594,"Deux femmes nues dans une baignoire : l'une pince le mamelon de l'autre."],
+["La Vierge du chancelier Rolin","Jan van Eyck","Bruges",51.21,3.22,1435,"Un homme agenouillé face à la Vierge couronnée, avec un paysage de ville et de rivière."],
+["L'Annonciation (Van der Weyden)","Rogier van der Weyden","Bruxelles",50.85,4.35,1435,"Un ange agenouillé annonce la nouvelle à la Vierge dans une chambre."],
+["Triptyque de la famille Floreins","Hans Memling","Bruges",51.21,3.22,1479,"Triptyque : la Vierge à l'Enfant au centre, saints et donateurs sur les volets."],
+["La Nef des fous","Jérôme Bosch","Bois-le-Duc, Pays-Bas",51.69,5.3,1500,"Panneau fragmentaire : des moines et des fous banquettent sur une barque."],
+["Vénus (Cranach)","Lucas Cranach l'Ancien","Wittenberg, Allemagne",51.87,12.65,1529,"Femme nue debout, chapeau à plumes et collier, sur fond sombre."],
+["Anne de Clèves","Hans Holbein le Jeune","Londres",51.51,-0.13,1539,"Portrait de face d'une femme, coiffe richement brodée, robe rouge à larges manches."],
+["Nicolaus Kratzer","Hans Holbein le Jeune","Londres",51.51,-0.13,1528,"Portrait d'un savant entouré d'instruments de mesure, cadran solaire et compas."],
+["Les Stigmates de saint François","Giotto","Pise",43.72,10.4,1300,"Panneau sur fond d'or : un moine agenouillé reçoit des rayons d'un ange crucifié."],
+["Maestà de Cimabue","Cimabue","Pise",43.72,10.4,1280,"Immense panneau doré : la Vierge trônant avec l'Enfant, entourée d'anges."],
+["Le Couronnement de la Vierge","Fra Angelico","Florence",43.77,11.26,1435,"Panneau lumineux : le Christ couronne la Vierge devant une foule de saints."],
+["La Bataille de San Romano","Paolo Uccello","Florence",43.77,11.26,1456,"Panneau de lances dressées et de chevaux de profil, en perspective."],
+["La Vierge de la Victoire","Andrea Mantegna","Mantoue",45.16,10.79,1496,"Vierge trônant sous une tonnelle de fruits, entourée de saints et d'un homme à genoux."],
+["Vénus et les Grâces offrant des présents","Sandro Botticelli","Florence",43.77,11.26,1486,"Fresque : une jeune fille reçoit des cadeaux de figures féminines drapées."],
+["Saint Michel terrassant le démon","Raphaël","Rome",41.9,12.5,1518,"Un archange en armure plante sa lance dans un monstre à terre."],
+["L'Homme au gant","Titien","Venise",45.44,12.33,1523,"Portrait d'un jeune homme à la barbe fine, un gant à la main."],
+["La Mise au tombeau (Titien)","Titien","Venise",45.44,12.33,1525,"Scène nocturne : des hommes portent le corps du Christ, la Vierge et saint Jean à ses côtés."],
+["Jupiter et Antiope (Vénus du Pardo)","Titien","Venise",45.44,12.33,1540,"Une femme nue endormie dans un paysage, un satyre la découvrant."],
+["Portrait de François Ier (Titien)","Titien","Venise",45.44,12.33,1539,"Portrait de profil d'un roi barbu en vêtements dorés."],
+["Autoportrait (Tintoret)","Le Tintoret","Venise",45.44,12.33,1588,"Portrait d'un vieil homme barbu au regard grave, fond sombre."],
+["La Belle Nani","Véronèse","Venise",45.44,12.33,1560,"Portrait d'une jeune femme parée de perles, une main sur le cœur."],
+["Suzanne au bain","Le Tintoret","Venise",45.44,12.33,1555,"Une femme nue devant un miroir tandis que deux vieillards l'épient."],
+["Apollon et Marsyas","Le Pérugin","Pérouse, Italie",43.11,12.39,1495,"Deux jeunes hommes nus, l'un assis près d'une flûte, dans un paysage."],
+["Le Mariage mystique de sainte Catherine","Le Corrège","Parme",44.8,10.33,1520,"L'Enfant glisse un anneau au doigt d'une sainte devant la Vierge."],
+["Le Condottiere","Antonello da Messina","Venise",45.44,12.33,1475,"Portrait d'un homme au regard direct, cheveux courts, cicatrice sur la lèvre."],
+["Sigismond Malatesta","Piero della Francesca","Rimini",44.06,12.57,1451,"Portrait de profil d'un homme au nez aquilin, vêtu de rouge."],
+["Portrait d'une princesse d'Este","Pisanello","Ferrare",44.84,11.62,1435,"Profil d'une jeune femme au front haut, devant un buisson fleuri."],
+["Portrait d'un vieillard et d'un jeune garçon","Domenico Ghirlandaio","Florence",43.77,11.26,1490,"Un homme au nez abîmé regarde tendrement un enfant."],
+["La Nymphe de Fontainebleau","Benvenuto Cellini","Fontainebleau, France",48.4,2.7,1543,"Relief de bronze d'une femme allongée, un cerf et des chiens autour d'elle."],
+["Le Christ portant sa croix","Simone Martini","Avignon",43.95,4.81,1336,"Petit panneau doré : le Christ marche en portant sa croix, entouré de figures."],
+["Esclave rebelle","Michel-Ange","Rome",41.9,12.5,1513,"Statue de marbre d'un homme nu qui se tord, bras lié, visage tendu."],
+["Les Pêcheurs (La Pêche)","Annibale Carrache","Bologne",44.49,11.34,1588,"Pêcheurs tirant un filet sur la rive d'un lac, au pied de rochers."],
+["Alof de Wignacourt","Le Caravage","La Valette, Malte",35.9,14.51,1608,"Portrait d'un grand maître en armure noire, accompagné d'un page."],
+["La Bonne Aventure (Caravage)","Le Caravage","Rome",41.9,12.5,1595,"Un jeune homme à plume se fait lire la main par une bohémienne qui lui prend sa bague."]
+];
+MORE.push(
+["Le Tricheur à l'as de carreau","Georges de La Tour","Lunéville, France",48.59,6.5,1635,"Trois joueurs et une servante : le tricheur sort une carte de sa ceinture."],
+["Saint Joseph charpentier","Georges de La Tour","Lunéville, France",48.59,6.5,1642,"Un enfant éclaire à la bougie un homme qui perce une poutre."],
+["L'Été (Ruth et Booz)","Nicolas Poussin","Rome",41.9,12.5,1663,"Moissonneurs dans un champ doré, une femme agenouillée devant un maître."],
+["L'Hiver (Le Déluge)","Nicolas Poussin","Rome",41.9,12.5,1664,"Des gens s'accrochent à des rochers sous un ciel d'orage, pendant un déluge."],
+["Autoportrait (Poussin)","Nicolas Poussin","Rome",41.9,12.5,1650,"Un peintre en manteau sombre devant des toiles empilées, une allégorie derrière lui."],
+["Diogène jetant son écuelle","Nicolas Poussin","Rome",41.9,12.5,1648,"Un philosophe jette son bol en voyant un jeune homme boire dans ses mains."],
+["L'Enlèvement des Sabines (Poussin)","Nicolas Poussin","Rome",41.9,12.5,1634,"Des soldats romains emportent des femmes sur une place bondée."],
+["Le Débarquement de Cléopâtre à Tarse","Claude Lorrain","Rome",41.9,12.5,1642,"Port de mer baigné de lumière dorée, galère et architectures."],
+["Le Campo Vaccino","Claude Lorrain","Rome",41.9,12.5,1636,"Ruines antiques au soleil, troupeaux de vaches et marchands au premier plan."],
+["Le Chancelier Séguier","Charles Le Brun","Paris",48.86,2.34,1661,"Cortège équestre d'un chancelier sous un parasol, entouré de pages en livrée."],
+["Ex-voto de 1662","Philippe de Champaigne","Paris",48.86,2.34,1662,"Deux religieuses dans une cellule : l'une malade, assise, l'autre en prière."],
+["Portrait du cardinal de Richelieu","Philippe de Champaigne","Paris",48.86,2.34,1637,"Portrait en pied d'un prélat en cape rouge, mains jointes, devant un rideau."],
+["Le Repas de paysans","Louis Le Nain","Paris",48.86,2.34,1642,"Paysans attablés devant du pain et du vin, un enfant jouant du violon."],
+["La Présentation au Temple","Simon Vouet","Paris",48.86,2.34,1641,"Marie présente l'Enfant au grand prêtre dans un temple aux colonnes."],
+["Le Concert au bas-relief","Valentin de Boulogne","Rome",41.9,12.5,1625,"Musiciens et buveurs réunis autour d'une table, dans une scène sombre."],
+["L'Artiste et sa famille (Largillière)","Nicolas de Largillière","Paris",48.86,2.34,1700,"Portrait de groupe d'un peintre, de sa femme et de sa fille."],
+["L'Indifférent","Antoine Watteau","Paris",48.86,2.34,1717,"Un jeune homme en costume de soie rose danse dans un paysage."],
+["L'Enfant au toton","Jean Siméon Chardin","Paris",48.86,2.34,1738,"Un jeune garçon à la veste pourpre regarde tourner un toton sur une table."],
+["Le Déjeuner (Boucher)","François Boucher","Paris",48.86,2.34,1739,"Intérieur bourgeois : une famille déjeune autour d'un chocolat chaud."],
+["Diane sortant du bain","François Boucher","Paris",48.86,2.34,1742,"Une déesse et sa suivante nues au bord de l'eau, avec un chien et un carquois."],
+["Les Baigneuses (Fragonard)","Jean-Honoré Fragonard","Paris",48.86,2.34,1772,"Nymphes dénudées jouant et s'ébrouant au bord d'un ruisseau sous les arbres."],
+["Le Verrou","Jean-Honoré Fragonard","Paris",48.86,2.34,1777,"Un homme pousse un verrou tandis qu'une femme tente de lui échapper."],
+["L'Accordée de village","Jean-Baptiste Greuze","Paris",48.86,2.34,1761,"Famille paysanne, notaire, fiancé et père qui remet la dot."],
+["La Cruche cassée","Jean-Baptiste Greuze","Paris",48.86,2.34,1773,"Portrait d'une jeune fille aux cheveux défaits, tenant une cruche fêlée."],
+["Le Fils puni","Jean-Baptiste Greuze","Paris",48.86,2.34,1778,"Un soldat revient chez un père mourant, entouré de proches."],
+["Le Pont du Gard (Hubert Robert)","Hubert Robert","Paris",48.86,2.34,1787,"Aqueduc romain sur une rivière, laveuses au premier plan."],
+["Portrait de l'artiste avec sa fille Julie","Élisabeth Vigée Le Brun","Paris",48.86,2.34,1786,"Une mère et sa fille enlacées, vêtues de robes claires."],
+["Les Licteurs rapportent à Brutus les corps de ses fils","Jacques-Louis David","Paris",48.86,2.34,1789,"Un homme assis dans l'ombre, des femmes éplorées à droite, des corps portés à gauche."],
+["Les Pestiférés de Jaffa","Antoine-Jean Gros","Paris",48.86,2.34,1804,"Un général touche un malade dans une cour d'hôpital envahie de blessés."],
+["Napoléon sur le champ de bataille d'Eylau","Antoine-Jean Gros","Paris",48.86,2.34,1808,"Un empereur à cheval dans la neige, parmi des corps de soldats."],
+["Atala au tombeau","Anne-Louis Girodet","Paris",48.86,2.34,1808,"Une jeune femme morte, soutenue par un homme et un prêtre dans une grotte."],
+["La Justice et la Vengeance divine poursuivant le Crime","Pierre-Paul Prud'hon","Paris",48.86,2.34,1808,"Un criminel penché sur sa victime, poursuivi de nuit par deux figures."],
+["Le Sommeil d'Endymion","Anne-Louis Girodet","Rome",41.9,12.5,1791,"Un jeune homme nu endormi, baigné par un rayon de lune."],
+["Psyché recevant le premier baiser de l'Amour","François Gérard","Paris",48.86,2.34,1798,"Une jeune femme nue en pâmoison, un dieu ailé s'approchant d'elle."],
+["Œdipe et le Sphinx","Ingres","Rome",41.9,12.5,1808,"Un homme assis en cape face à une créature à tête de femme, dans une grotte."],
+["La Baigneuse Valpinçon","Ingres","Rome",41.9,12.5,1808,"Femme nue vue de dos, turban sur la tête, assise sur un lit."],
+["L'Apothéose d'Homère","Ingres","Paris",48.86,2.34,1827,"Un poète couronné au centre d'un temple, entouré de grands artistes."],
+["Monsieur Bertin","Ingres","Paris",48.86,2.34,1832,"Portrait d'un homme corpulent assis, les mains sur les genoux."],
+["Le Cuirassier blessé quittant le feu","Théodore Géricault","Paris",48.86,2.34,1814,"Un soldat blessé descend d'une colline en tirant son cheval."],
+["Le Chasseur de la garde impériale","Théodore Géricault","Paris",48.86,2.34,1812,"Cavalier en uniforme sur un cheval cabré, le regard tourné vers le spectateur."],
+["La Mort de Sardanapale","Eugène Delacroix","Paris",48.86,2.34,1827,"Un roi allongé sur un lit regarde le massacre de ses femmes et de ses chevaux."],
+["Autoportrait (Delacroix)","Eugène Delacroix","Paris",48.86,2.34,1837,"Portrait d'un homme brun aux favoris, regard détourné, veste sombre."],
+["Apollon vainqueur du serpent Python","Eugène Delacroix","Paris",48.86,2.34,1851,"Plafond : un dieu en char étincelant terrasse un monstre."],
+["Les Oiseaux (plafond de Braque)","Georges Braque","Paris",48.86,2.34,1953,"Plafond bleu sur lequel se détachent des oiseaux stylisés blancs et noirs."],
+["La Toilette d'Esther","Théodore Chassériau","Paris",48.86,2.34,1841,"Une jeune femme assise est parée par des servantes dans un palais."],
+["La Femme à la perle","Camille Corot","Paris",48.86,2.34,1868,"Portrait d'une femme à demi tournée, une perle sur le front, fond sombre."],
+["L'Arrivée des moissonneurs dans les marais Pontins","Léopold Robert","Rome",41.9,12.5,1830,"Paysans italiens en costumes colorés sur un char tiré par des buffles."],
+["Les Funérailles de saint Bonaventure","Francisco de Zurbarán","Séville",37.39,-5.98,1629,"Des moines en blanc entourent le corps d'un saint sur un catafalque."],
+["La Cuisine des anges","Murillo","Séville",37.39,-5.98,1646,"Des anges préparent le repas dans une cuisine de monastère."],
+["La Jeune Mendiante","Murillo","Séville",37.39,-5.98,1650,"Une petite fille assise par terre, penchée sur ses vêtements, dans une pièce sombre."],
+["Le Pied-bot","José de Ribera","Naples",40.85,14.27,1642,"Un garçon souriant, pied difforme, tient un papier sur fond de ciel."],
+["L'Adoration des bergers (Ribera)","José de Ribera","Naples",40.85,14.27,1650,"Des bergers agenouillés devant un nouveau-né dans une étable."],
+["La Marquise de la Solana","Francisco de Goya","Madrid",40.42,-3.7,1795,"Portrait d'une femme très pâle en robe blanche à ruban rose."],
+["Ferdinand Guillemardet","Francisco de Goya","Madrid",40.42,-3.7,1798,"Un homme en uniforme tricolore, assis, chapeau emplumé à la main."],
+["Le Christ en croix adoré par deux donateurs","El Greco","Tolède",39.86,-4.03,1580,"Christ en croix sur un ciel sombre, deux hommes agenouillés."],
+["La Kermesse (Rubens)","Pierre Paul Rubens","Anvers",51.22,4.4,1635,"Paysans qui dansent et festoient avec fureur devant une ferme."],
+["Hélène Fourment au carrosse","Pierre Paul Rubens","Anvers",51.22,4.4,1639,"Une dame élégante près d'un carrosse, accompagnée de ses domestiques."],
+["Bethsabée au bain","Rembrandt","Amsterdam",52.37,4.9,1654,"Une femme nue assise tient une lettre, une servante lui soigne le pied."],
+["Autoportrait au chevalet","Rembrandt","Amsterdam",52.37,4.9,1660,"Portrait de l'artiste âgé en bonnet blanc, pinceaux à la main, fond sombre."],
+["Le Bouffon au luth","Frans Hals","Haarlem",52.38,4.64,1625,"Un homme rieur coiffé d'un bonnet à plume, tenant un luth."],
+["La Femme hydropique","Gérard Dou","Leyde",52.16,4.49,1663,"Une malade évanouie sous le regard d'un médecin et de ses proches."],
+["Le Départ pour la promenade","Aelbert Cuyp","Dordrecht",51.81,4.67,1650,"Cavaliers et passants à l'aube sur une route, vaches au premier plan."],
+["Le Buisson (Ruisdael)","Jacob van Ruisdael","Haarlem",52.38,4.64,1655,"Paysage plat sous un grand ciel, un buisson sur une butte à gauche."],
+["Mercure attachant ses talonnières","Jean-Baptiste Pigalle","Paris",48.86,2.34,1744,"Statue de marbre d'un dieu nu penché, serrant sa sandale ailée."],
+["Saint Georges et le dragon (Colombe)","Michel Colombe","Gaillon, France",49.16,1.33,1509,"Relief de marbre : un chevalier à cheval terrasse un dragon dans un paysage."],
+["Les Trois Grâces (Pilon)","Germain Pilon","Paris",48.86,2.34,1560,"Trois femmes nues enlacées dos à dos, sculptées dans le marbre."],
+["Nymphes de la Fontaine des Innocents","Jean Goujon","Paris",48.86,2.34,1549,"Reliefs de pierre de nymphes drapées portant des urnes."],
+["La Duchesse de Bourgogne en Diane","Antoine Coysevox","Paris",48.86,2.34,1710,"Statue de marbre d'une jeune femme en déesse chasseresse."],
+["Le Pêcheur napolitain jouant avec une tortue","François Rude","Paris",48.86,2.34,1833,"Statue de marbre d'un jeune garçon rieur, un animal à la main."],
+["Lion et serpent","Antoine-Louis Barye","Paris",48.86,2.34,1835,"Groupe de bronze : un lion écrase un serpent sous sa patte."],
+["La Baigneuse (Falconet)","Étienne Falconet","Paris",48.86,2.34,1757,"Statue de marbre d'une jeune femme accroupie qui tâte l'eau du pied."],
+["Couronne de Louis XV","Orfèvres de la Couronne","Paris",48.86,2.34,1722,"Couronne dorée sertie de pierres, arcs fermés, surmontée d'un globe."],
+["Sceptre de Charles V","Orfèvres parisiens","Paris",48.86,2.34,1370,"Long sceptre doré couronné d'une statuette de roi en majesté."],
+["Aigle de Suger","Abbaye de Saint-Denis","Saint-Denis, France",48.94,2.36,1145,"Vase antique de porphyre monté en aigle d'argent doré."],
+["Armoire de Boulle","André-Charles Boulle","Paris",48.86,2.34,1700,"Grand meuble en marqueterie d'écaille et de laiton, bronzes dorés."],
+["La Chasse de Maximilien","Bernard van Orley (carton)","Bruxelles",50.85,4.35,1530,"Tapisserie de laine et de soie : une chasse en forêt avec des chevaliers."],
+["Grand plat rustique de Bernard Palissy","Bernard Palissy","Paris",48.86,2.34,1570,"Plat de céramique couvert de reptiles et de coquillages moulés."],
+["Parure de l'impératrice Eugénie","Joyaux de la Couronne","Paris",48.86,2.34,1855,"Diadème et collier de diamants et de perles."],
+["Épée de sacre de Napoléon","Manufacture impériale","Paris",48.86,2.34,1804,"Épée à poignée dorée, garde ornée du diamant Régent."],
+["Châsse de saint Thomas Becket","Ateliers de Limoges","Limoges, France",45.83,1.26,1200,"Coffre de cuivre émaillé en forme de maison, avec scènes de martyre."],
+["Tombeau de Philippe Pot","Atelier bourguignon","Cîteaux, France",47.14,5.1,1480,"Gisant de chevalier porté par huit pleurants encapuchonnés."],
+["Torse de Milet","Grèce archaïque","Milet, Turquie",37.53,27.28,-480,"Torse de marbre d'un jeune homme nu, jambe gauche avancée, sans tête ni bras."],
+["Les Noces de Cana (Gérard David)","Gérard David","Bruges",51.21,3.22,1503,"Panneau d'un banquet de noces avec le Christ, la Vierge et des convives en costumes flamands."],
+["Madame de Pompadour (Boucher)","François Boucher","Paris",48.86,2.34,1758,"Portrait d'une femme en robe à fleurs, un livre à la main, dans un décor de jardin."],
+["La Naissance de la Vierge (Murillo)","Murillo","Séville",37.39,-5.98,1660,"Des servantes lavent et emmaillotent un nouveau-né dans une chambre baignée de lumière dorée."]
+);
+MORE.forEach(a=>W.push({t:a[0],a:a[1],p:a[2],lat:a[3],lng:a[4],y:a[5],d:a[6]}));
+const imgUrl=w=>w.img||("https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(w.f)+"?width=900");
+const fmt=y=>y<0?(-y)+" av. J.-C.":(y+" ap. J.-C.");
+const $=id=>document.getElementById(id);
+
+const D={
+"La Joconde":"Portrait peint d'une femme aux mains croisées, au sourire discret, devant un paysage brumeux.",
+"Vénus de Milo":"Statue de marbre d'une femme drapée à la taille, sans bras, au torse nu.",
+"La Liberté guidant le peuple":"Grande peinture : une femme brandissant un drapeau tricolore mène une foule sur une barricade.",
+"Code de Hammurabi":"Haute stèle de basalte noir couverte d'écriture cunéiforme, avec un roi face à un dieu assis.",
+"Victoire de Samothrace":"Sculpture de marbre d'une femme ailée sans tête, drapée, à la proue d'un navire.",
+"Les Noces de Cana":"Immense peinture d'un banquet avec une centaine de convives, des musiciens et des architectures à l'antique.",
+"Le Radeau de la Méduse":"Peinture monumentale de naufragés sur un radeau, certains morts, d'autres faisant signe à un navire lointain.",
+"La Dentellière":"Petite peinture d'une jeune femme penchée sur son ouvrage, fils rouges et blancs au premier plan.",
+"Le Sacre de Napoléon":"Immense peinture d'une cérémonie dans une cathédrale : un homme couronne une femme agenouillée.",
+"La Grande Odalisque":"Peinture d'une femme nue allongée, vue de dos, tenant un éventail, devant des tentures bleues.",
+"Stèle de victoire de Naram-Sin":"Stèle de grès rose : un roi casqué gravit une montagne, piétinant des ennemis, sous des astres.",
+"Pierrot, dit Gilles":"Grande peinture d'un personnage en costume blanc de comédie, debout face au spectateur, entouré d'acteurs.",
+"Cavalier Rampin":"Tête de marbre d'un cavalier barbu, au sourire archaïque, portant une couronne de feuilles.",
+"Esclave mourant":"Statue de marbre d'un jeune homme nu, la tête renversée, un bras relevé, lié par une bande.",
+"Psyché ranimée par le baiser de l'Amour":"Groupe de marbre blanc : un dieu ailé soutient une jeune femme renversée et s'apprête à l'embrasser.",
+"Grand Sphinx de Tanis":"Sculpture de granit rose : un lion couché à tête humaine coiffée du némès.",
+"La Belle Ferronnière":"Portrait peint d'une jeune femme de profil trois-quarts, avec un bijou sur le front, fond sombre.",
+"Le Bain turc":"Peinture circulaire de nombreuses femmes nues dans un hammam, dont une joueuse de luth vue de dos.",
+"La Vierge aux rochers":"Peinture d'une Vierge, d'un ange et de deux enfants dans une grotte ouverte sur des rochers.",
+"Frise des archers":"Panneau de briques émaillées polychromes : des gardes en longue robe, lance et carquois."
+};
+function dist(a,b,c,d){const r=Math.PI/180,x=(c-a)*r,y=(d-b)*r;
+ const h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 12742*Math.asin(Math.sqrt(h));}
+const geoScore=d=>Math.round(2500*Math.exp(-d/1500));
+const timeScore=k=>Math.round(2500*Math.exp(-k/3));
+
+/* ===== Carte SVG intégrée (aucune dépendance externe) ===== */
+const POLY=[[[-5.6,36],[-9,37],[-9.5,39],[-8.8,42],[-9.3,43],[-2,43.5],[-1.5,46],[-4.5,48.3],[-1.5,48.7],[1.5,50.2],[4,51.5],[8,53.5],[8.5,57],[10.5,57.7],[10.5,55],[12,54.2],[14,54],[19,54.5],[21,57],[24,57.3],[23.5,59.3],[28,59.8],[30,60],[23,60],[21.5,61],[21.5,63.5],[25,65.2],[22,65.8],[17.5,62.5],[17,60.5],[19,59.5],[16.5,57.5],[16,56],[13,55.4],[11,58],[8,58],[5.5,59.5],[5,62],[10,64],[14,67.5],[19,70],[25,71],[31,70.2],[41,67],[44,68],[53,68.5],[60,69],[68,69],[69,73],[80,73.5],[87,75],[100,77.5],[105,77],[113,74],[128,73],[140,72.5],[152,71],[160,69.5],[170,70],[180,69],[180,65],[172,62],[165,60],[163,57],[160,53],[156.5,51],[156,56],[155,59],[143,59.5],[137,54],[141,52],[140,48],[135,43],[131,42.5],[129.5,41],[128,39],[129.4,36],[126.5,34.5],[126.5,37.5],[125,39.5],[124,40],[121.2,40.8],[119,39.5],[117.8,39],[118.5,37.5],[119.5,37.3],[122.5,37],[120,35],[121,32],[122,30],[120,27],[117,23.5],[113,22],[110.5,21],[108,21.5],[106.5,20],[108.5,15],[109,12],[107,10.5],[105,8.7],[104.5,10.5],[100.5,13.5],[99.5,10],[100.5,7],[103.5,1.5],[101,3],[98.5,8],[98.5,13],[97.5,17],[94.5,16],[94,19],[92,21],[91,22.5],[88,21.7],[86.5,20],[84,18],[80.2,15.5],[80,13],[79.8,10.2],[77.5,8],[76,10],[73.5,17.5],[72.8,21],[70,21],[68.5,23.5],[66,25.5],[61,25],[57.5,25.5],[56.5,27],[54,26.7],[51,28.5],[48.5,30],[50,26.5],[50.5,25],[51.5,24.2],[54,24.2],[56.3,26],[56.5,24.5],[58.5,23.5],[59.8,22.5],[57.5,19],[55,17],[52,16],[48,14],[45,12.8],[43.2,13],[42.8,16],[40,20],[38.5,23.5],[35.5,28],[34.9,29.5],[34,31.2],[35,33],[36,35.5],[36.3,36.7],[34,36.5],[31,36.8],[28,36.7],[27,37],[26.5,38.5],[26.2,40.2],[26,40.5],[23.5,40.3],[24,38],[22.8,36.5],[21.5,37],[21,38.5],[19.5,40.2],[19.5,41.8],[16.5,43.5],[13.7,45],[12.3,45.3],[12.5,44],[14,42.5],[16,41.8],[18.5,40.2],[16.5,39],[15.7,38],[16,40],[15,40.7],[12,41.8],[10.5,43],[8.8,44.4],[6.5,43.2],[3.5,43.3],[3,42],[0.8,41],[-0.3,39.5],[0,38.5],[-1.5,37.2],[-2.3,36.7],[-4.5,36.6]],[[-162,70],[-156.5,71.3],[-141,69.7],[-128,70],[-115,68],[-110,68],[-95,68],[-90,69],[-82,69.5],[-86,66],[-88,64],[-94,60],[-93,57],[-85,55.3],[-82,52.8],[-79,51.3],[-78.8,55],[-77,60],[-78,62.5],[-72,62],[-69.5,59],[-65,60.3],[-62,57],[-60,55],[-57,52.5],[-60,50],[-66,50.3],[-70,47.5],[-64.5,48.8],[-64.5,46.5],[-61,45.5],[-66,43.5],[-70,43.5],[-70.5,41.8],[-74,40.5],[-75.5,38],[-76,35],[-78,34],[-81,31.5],[-80,27],[-80.3,25.2],[-81.2,25.4],[-82.8,28],[-84,30],[-89,30.2],[-91,29.3],[-94,29.5],[-97.3,27.5],[-97.7,24],[-97.3,21],[-96,19],[-94.5,18.2],[-91.5,18.5],[-90.5,21],[-87,21.5],[-87.5,18.5],[-88.3,16],[-84,15.8],[-83.3,12],[-83.7,10.9],[-82.5,9.5],[-79.5,9.5],[-77.5,8.5],[-78.5,8],[-80.5,7.3],[-83,8.3],[-85.7,10],[-87.5,13],[-91.5,14],[-94.5,16],[-97,15.8],[-101,17.3],[-105.5,20.5],[-105.4,23],[-109,25.5],[-112.5,29.5],[-114.8,31.8],[-117,32.5],[-118.5,34],[-120.6,34.6],[-122.5,37.5],[-124,40.3],[-124.5,43],[-124,46.2],[-124.7,48.4],[-123,48.5],[-122.5,49],[-127,51],[-130,54.5],[-134,58],[-140,59.8],[-146,60.7],[-151,59.2],[-154,57.5],[-158,56.5],[-162,55],[-158,58.5],[-162,59.8],[-165,61.5],[-166,64],[-161,64.5],[-168,65.5],[-166,68.5]],[[-77.5,8.5],[-75.5,10.8],[-72,12],[-71.5,10.8],[-68,10.5],[-63,10.7],[-60,8.5],[-57,6],[-52,5],[-50,1.5],[-48,-1],[-44,-2.5],[-39,-3.5],[-35,-5.5],[-35,-9],[-38,-13],[-39,-17.5],[-41,-22],[-44,-23],[-48,-25.5],[-48.7,-28.5],[-52,-32],[-54,-34.8],[-57,-35],[-57.5,-38],[-62,-39],[-62.5,-41],[-65,-41],[-65,-45],[-67.5,-46.5],[-66,-48],[-69,-51],[-68.5,-52.4],[-70,-54],[-73,-53],[-75,-50],[-75.5,-46],[-73.5,-43],[-73.7,-39],[-71.7,-33],[-71.5,-30],[-70.5,-25],[-70.3,-18.5],[-76,-14],[-79,-8],[-81.2,-5.5],[-80,-3],[-80.5,-1],[-79.8,1.5],[-78.5,2.5],[-77.5,4],[-77.3,6.5]],[[-5.6,35.9],[-2,35.1],[3,36.8],[10,37.2],[11,35],[10.2,33.8],[15,32.2],[20,32.2],[20,30.5],[25,31.7],[30,31.3],[32.3,31.2],[34,31.1],[34.5,29.5],[32.5,29.8],[33.8,27.2],[35.5,24],[37.2,21],[37.5,18],[39.5,15.5],[43,12.7],[44,10.5],[51,11.8],[51,10],[48,5],[44,1.5],[41,-1.5],[39.5,-5],[39,-8],[40.5,-11],[40.5,-15],[35,-19.5],[35.5,-24],[32.8,-26],[32.5,-29],[30,-31.5],[27,-33.5],[22,-34.2],[18.5,-34.2],[18,-31.5],[15,-27],[14.5,-22.5],[11.8,-17],[13.5,-12],[13,-9],[12,-5.5],[9.5,-1],[9.5,3.5],[6,4.4],[4,6.3],[-2,4.7],[-7.5,4.4],[-12,7.5],[-15,10.8],[-17,14.7],[-16.5,19],[-16,23.5],[-13,27.5],[-9.7,30],[-9.8,32],[-6.8,34],[-5.9,35.8]],[[-73,78],[-66,80.5],[-40,83.3],[-22,82],[-18,76],[-20,70],[-23,68],[-32,67.5],[-40,65],[-43.5,60],[-48,61],[-53,66],[-55,70],[-60,75.5]],[[113.5,-22],[114.5,-26],[115,-34],[118,-35],[123.5,-34],[127,-32.2],[131,-31.5],[134,-32.8],[136,-35],[138,-35.5],[140,-38],[144,-38.5],[147,-38.5],[150,-37],[151,-33.5],[153,-29],[153.3,-25],[150,-22.5],[146,-18.5],[145.5,-15],[143.5,-14],[142.5,-10.8],[141.5,-13],[141,-17],[139,-17.5],[136.5,-15.8],[135,-15],[136.8,-12.2],[132,-11.3],[130,-12.5],[129.5,-15],[126,-14],[122.5,-17.5],[121,-19.5],[117,-20.7]],[[-5.7,50.1],[-3,50.7],[1.4,51.2],[1.7,52.7],[0,53.5],[-1.5,55],[-2,56],[-3,56],[-2,57.6],[-4,57.7],[-3.2,58.6],[-5,58.6],[-6,57],[-5.5,56],[-5,54.8],[-3,54.8],[-3.3,53.3],[-4.5,53.3],[-4.2,52],[-5.2,51.7],[-3,51.4],[-4.5,51.2]],[[-10,51.7],[-6,52],[-6,54],[-8,55],[-10,54],[-9.8,53],[-10,52]],[[-24,65.5],[-22,66.4],[-16,66.5],[-13.5,65],[-18,63.4],[-22.5,63.8]],[[-85,22],[-81,23],[-74,20],[-77.5,20],[-82,22.5]],[[-74.4,18.4],[-71,19.9],[-68.5,18.5],[-71.7,17.9]],[[-59,47.6],[-53,46.7],[-52.8,47.5],[-55.5,51.5],[-58,50.5]],[[-90,70],[-78,65],[-70,62.5],[-62,66.5],[-66,70],[-80,73.5],[-88,73]],[[-114.8,32],[-114.2,29],[-112,25.2],[-110,23],[-109.5,23.2],[-112.8,27],[-114.5,30]],[[130.9,34],[132.5,35.4],[136,36.2],[137,37.2],[139.5,38.5],[140.2,40.5],[141.5,41.4],[141.9,39.5],[141,37],[140.8,35.7],[139.5,35],[137,34.6],[135.2,33.5],[133,34.2],[131,33.8]],[[140,41.5],[140.4,43.3],[141.7,45.4],[145.5,43.3],[143.3,42],[141,42.5]],[[129.7,33.2],[131.8,33.5],[131.4,31.3],[130.2,31.2]],[[132.5,33.8],[134.3,34.2],[134.5,33.5],[133,32.8]],[[142,46],[143.2,49],[143,53.5],[142.2,54],[142,50]],[[120.2,23],[121.5,25.2],[122,24.5],[120.8,22]],[[120.5,18.5],[122.3,18.4],[121.5,14],[124,12.5],[120.5,14]],[[122,7],[126,9.5],[126.5,6],[123,6.9]],[[95.3,5.6],[98.5,3.8],[104,-1],[106,-3],[105.8,-5.9],[102,-4],[98.5,0.5]],[[105.3,-6.8],[114.5,-7.8],[114.5,-8.7],[106,-7.5]],[[109,1.5],[111,1.6],[116,6.8],[119,5],[117.5,1],[116.5,-3],[114.5,-4],[110,-3],[109.2,-0.5]],[[131,-1],[135,-3.5],[141,-2.6],[146,-5.5],[150.5,-10.5],[147,-10],[143.5,-9],[141,-9.1],[138,-8.3],[137.8,-5.5],[132.5,-4]],[[80,9.8],[81.8,7.5],[80.5,6],[79.8,8]],[[49.3,-12],[50.5,-15.5],[47.5,-25],[44.3,-25],[43.3,-22],[44.5,-16.5],[47,-15]],[[145,-40.8],[148.3,-41],[147.5,-43.2],[146,-43.5]],[[172.7,-34.5],[175,-37],[178.5,-37.7],[177,-39.5],[175,-41.5],[174.8,-39.8],[173.7,-39.3],[174.5,-37.5]],[[172.7,-40.5],[174.3,-41.6],[171.5,-44.5],[170.5,-46],[166.5,-46],[168,-44],[171,-42.5]],[[51.5,71.5],[55,73.5],[60,76.5],[68,76.8],[57,74],[55,71]],[[-180,-70],[-120,-73],[-60,-65],[-58,-75],[0,-70],[60,-67],[100,-66],[150,-68],[180,-70],[180,-90],[-180,-90]]];
+const LAKES=[[[28,41.2],[29,41.2],[31,41.2],[35,42],[38,41],[41.5,41.5],[41.5,43],[37.5,45],[36.5,45.3],[34,44.5],[33,45.2],[31.5,46.5],[30,45.5],[29.5,44],[28,43],[28,41.5]],[[47,45],[50,46.5],[53,46.8],[53.5,44],[51,42],[52.8,40],[53.9,38],[50.5,37],[49,38.5],[49,40.5],[48,42],[47,43.5]]];
+const NS="http://www.w3.org/2000/svg";
+let svg,gM,gc,vb={x:0,y:0,w:360,h:180},drag=null,guess,ready=false,S,i,pts;
+function el(n,a,p){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function setVB(x,y,w){w=Math.max(10,Math.min(360,w));const h=w/2;
+ vb={x:Math.max(0,Math.min(360-w,x)),y:Math.max(0,Math.min(180-h,y)),w,h};
+ svg.setAttribute("viewBox",vb.x+" "+vb.y+" "+vb.w+" "+vb.h);
+ gM.querySelectorAll("circle").forEach(c=>c.setAttribute("r",c.dataset.r*vb.w/180));}
+function xy(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
+function zoomAt(f,cx,cy){const nw=Math.max(10,Math.min(360,vb.w*f));
+ setVB(cx-(cx-vb.x)*nw/vb.w,cy-(cy-vb.y)*nw/vb.w,nw);}
+function zoom(f){zoomAt(f,vb.x+vb.w/2,vb.y+vb.h/2)}
+function mark(x,y,fill){return el("circle",{cx:x,cy:y,r:2*vb.w/180,"data-r":2,fill,stroke:"#fff","stroke-width":1.2,"vector-effect":"non-scaling-stroke"},gM)}
+function buildMap(){
+ const m=$("map");m.innerHTML="";
+ svg=el("svg",{viewBox:"0 0 360 180",preserveAspectRatio:"xMidYMid meet",style:"width:100%;height:100%;touch-action:none;background:#a9cbdc;cursor:crosshair;border-radius:8px"},m);
+ for(let l=0;l<=360;l+=30)el("line",{x1:l,y1:0,x2:l,y2:180,stroke:"#ffffffaa","stroke-width":.6,"vector-effect":"non-scaling-stroke"},svg);
+ for(let l=0;l<=180;l+=30)el("line",{x1:0,y1:l,x2:360,y2:l,stroke:"#ffffffaa","stroke-width":.6,"vector-effect":"non-scaling-stroke"},svg);
+ const pts2=p=>p.map(q=>(q[0]+180)+","+(90-q[1])).join(" ");
+ POLY.forEach(p=>el("polygon",{class:"fb",points:pts2(p),fill:"#f1e6c9",stroke:"#5b4a2e","stroke-width":1.3,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"},svg));
+ LAKES.forEach(p=>el("polygon",{class:"fb",points:pts2(p),fill:"#a9cbdc",stroke:"#5b4a2e","stroke-width":1.3,"stroke-linejoin":"round","vector-effect":"non-scaling-stroke"},svg));
+ gM=el("g",{},svg);
+ svg.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y,m:false}});
+ svg.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.abs(dx)+Math.abs(dy)>5)drag.m=true;
+  if(drag.m){const s=svg.getScreenCTM().a;setVB(drag.vx-dx/s,drag.vy-dy/s,vb.w);}});
+ svg.addEventListener("pointerup",e=>{if(drag&&!drag.m&&ready){const q=xy(e);
+   guess={lng:q.x-180,lat:90-q.y};
+   if(gc){gc.setAttribute("cx",q.x);gc.setAttribute("cy",q.y)}else gc=mark(q.x,q.y,"#8c2f1b");
+   $("ok").disabled=false;}
+  drag=null;});
+ svg.addEventListener("pointerleave",()=>drag=null);
+ svg.addEventListener("wheel",e=>{e.preventDefault();const q=xy(e);zoomAt(e.deltaY<0?.8:1.25,q.x,q.y);},{passive:false});
+ applyGeo(svg);
+}
+
+const WP={
+"La Joconde":"La Joconde","Vénus de Milo":"Vénus de Milo","La Liberté guidant le peuple":"La Liberté guidant le peuple",
+"Code de Hammurabi":"Code de Hammurabi","Victoire de Samothrace":"Victoire de Samothrace","Les Noces de Cana":"Les Noces de Cana (Véronèse)",
+"Le Radeau de la Méduse":"Le Radeau de La Méduse","La Dentellière":"La Dentellière (Vermeer)","Le Sacre de Napoléon":"Le Sacre de Napoléon",
+"La Grande Odalisque":"La Grande Odalisque","Stèle de victoire de Naram-Sin":"Stèle de la victoire de Naram-Sin","Pierrot, dit Gilles":"Pierrot (Watteau)",
+"Cavalier Rampin":"Cavalier Rampin","Esclave mourant":"Esclave mourant","Psyché ranimée par le baiser de l'Amour":"Psyché ranimée par le baiser de l'Amour",
+"Grand Sphinx de Tanis":"Grand Sphinx de Tanis","La Belle Ferronnière":"La Belle Ferronnière","Le Bain turc":"Le Bain turc",
+"La Vierge aux rochers":"La Vierge aux rochers","Frise des archers":"Frise des archers"};
+/* Images : 1) w.img si fourni (URL ou chemin local, ex. "images/joconde.jpg"), 2) image principale de l'article Wikipédia,
+   3) recherche Wikipédia, 4) fichier Commons w.f, 5) description textuelle. */
+const imgCache={};
+const wApi=q=>"https://fr.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail&pithumbsize=1000&format=json&origin=*&redirects=1&"+q;
+const wPick=j=>Object.values((j.query||{}).pages||{}).filter(p=>p.thumbnail).sort((a,b)=>(a.index||0)-(b.index||0)).map(p=>p.thumbnail.source);
+const wGet=q=>fetch(wApi(q)).then(r=>r.json()).then(wPick).catch(()=>[]);
+function wikiImg(w){
+ if(imgCache[w.t])return imgCache[w.t];
+ return imgCache[w.t]=wGet("titles="+encodeURIComponent(w.wp||WP[w.t]||w.t))
+  .then(a=>a.length?a:wGet("generator=search&gsrlimit=3&gsrsearch="+encodeURIComponent(w.t+" "+w.a)));
+}
+function tryUrls(urls,ok,ko){const u=urls.shift();if(!u)return ko();const im=new Image();im.onload=()=>ok(im);im.onerror=()=>tryUrls(urls,ok,ko);im.src=u;}
+function showImage(w,token){
+ const box=$("imgbox");box.innerHTML='<div class="ph">Chargement de l\'image…</div>';
+ const fb=()=>{if(token!==i)return;box.innerHTML='<div class="ph"><i>Image indisponible. Description de l\'œuvre :</i><br><br>'+(w.d||D[w.t]||"")+'</div>'};
+ const done=im=>{if(token!==i)return;im.alt="Œuvre à situer";box.innerHTML="";box.appendChild(im)};
+ wikiImg(w).then(a=>tryUrls([...(w.img?[w.img]:[]),...a,...(w.f?[imgUrl(w)]:[])],done,fb));
+}
+
+/* ===== Vraies frontières : Natural Earth via world-atlas (chargé à l'ouverture, repli sur le tracé intégré) ===== */
+let geoP=null;
+function topoToPaths(t){
+ const [sx,sy]=t.transform.scale,[tx,ty]=t.transform.translate;
+ const arcs=t.arcs.map(a=>{let x=0,y=0;return a.map(q=>{x+=q[0];y+=q[1];return [x*sx+tx,y*sy+ty]})});
+ const ringD=r=>{let pts=[];r.forEach((k,j)=>{const a=k<0?arcs[~k].slice().reverse():arcs[k];pts=pts.concat(j?a.slice(1):a)});
+  return "M"+pts.map(q=>(q[0]+180).toFixed(2)+" "+(90-q[1]).toFixed(2)).join("L")+"Z"};
+ const geomD=g=>{const P=g.type=="Polygon"?[g.arcs]:g.type=="MultiPolygon"?g.arcs:[];return P.map(pl=>pl.map(ringD).join("")).join("")};
+ const objD=o=>o.type=="GeometryCollection"?o.geometries.map(geomD).join(""):geomD(o);
+ return {countries:objD(t.objects.countries),land:objD(t.objects.land)};
+}
+function loadGeo(){
+ if(geoP)return geoP;
+ const get=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()});
+ return geoP=get("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json")
+  .catch(()=>get("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"))
+  .then(topoToPaths).catch(()=>null);
+}
+function applyGeo(sv){
+ loadGeo().then(g=>{
+  if(!g||sv!==svg)return;
+  const grp=document.createElementNS(NS,"g");
+  const a=el("path",{d:g.countries,fill:"#f1e6c9",stroke:"#8a7550","stroke-width":.7,"stroke-linejoin":"round","fill-rule":"evenodd","vector-effect":"non-scaling-stroke"},grp);
+  el("path",{d:g.land,fill:"none",stroke:"#3f321c","stroke-width":1.5,"stroke-linejoin":"round","fill-rule":"evenodd","vector-effect":"non-scaling-stroke"},grp);
+  sv.insertBefore(grp,gM);
+  sv.querySelectorAll(".fb").forEach(n=>n.remove());
+ });
+}
+
+let MODE="daily";
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function dayInfo(){const n=new Date(),y=n.getFullYear(),m=n.getMonth()+1,d=n.getDate();
+ return {key:y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0"),idx:Math.floor(Date.UTC(y,m-1,d)/864e5),
+  label:n.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}}
+/* Session du jour : toute la collection est mélangée (graine fixe par "cycle") puis découpée en paquets de 10 ;
+   chaque jour prend le paquet suivant, donc aucune œuvre ne revient avant que tout le monde soit passé. */
+function dailySet(idx){const chunks=Math.floor(W.length/10),cyc=Math.floor(idx/chunks),r=mulberry(cyc*7919+13),a=[...W];
+ for(let k=a.length-1;k>0;k--){const j=Math.floor(r()*(k+1));[a[k],a[j]]=[a[j],a[k]]}
+ const c=idx%chunks;return a.slice(c*10,c*10+10)}
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function initIntro(){const d=dayInfo(),sc=store.get("louvreum:"+d.key);
+ $("daylab").innerHTML="Défi du <b>"+d.label+"</b>"+(sc?" · votre score du jour : <b>"+(+sc).toLocaleString("fr-FR")+"</b>":"")}
+function home(){$("game").classList.add("hide");$("end").classList.add("hide");$("intro").classList.remove("hide");$("prog").textContent="";initIntro()}
+function start(mode){
+ MODE=mode||"daily";
+ S=MODE=="daily"?dailySet(dayInfo().idx):[...W].sort(()=>Math.random()-.5).slice(0,10);i=0;pts=[];
+ $("intro").classList.add("hide");$("end").classList.add("hide");$("game").classList.remove("hide");
+ buildMap();buildTicks();round();
+}
+function round(){
+ const w=S[i];ready=true;guess=null;gc=null;gM.innerHTML="";setVB(0,0,360);
+ $("prog").textContent="Œuvre "+(i+1)+" / 10 · "+pts.reduce((a,b)=>a+b.s,0)+" pts";
+ showImage(w,i);
+ $("meta").innerHTML='<span class="mut">Titre et auteur révélés après votre réponse.</span>';
+ $("slider").disabled=false;$("slider").value=35;setEra();
+ $("ok").disabled=true;$("ok").classList.remove("hide");$("next").classList.add("hide");$("res").innerHTML="";
+}
+const rom=n=>{let r="";for(const [v,x] of [[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]])while(n>=v){r+=x;n-=v}return r};
+function cent(k){return k<30?{n:30-k,bce:true,s:-(30-k)*100,e:-(29-k)*100-1}:{n:k-29,bce:false,s:(k-30)*100+1,e:(k-29)*100}}
+const centOfYear=y=>y<0?30-Math.ceil(-y/100):29+Math.ceil(y/100);
+function cLabel(k,full){const c=cent(k);let t=(c.n==1?"Ier":rom(c.n)+"e")+" siècle"+(c.bce?" av. J.-C.":"");
+ if(full)t+=" ("+(c.bce?Math.abs(c.s)+"–"+Math.abs(c.e)+" av. J.-C.":c.s+"–"+c.e)+")";return t}
+function setEra(){$("era").textContent=cLabel(+$("slider").value,true)}
+$("slider").oninput=setEra;
+function buildTicks(){const t=$("ticks");t.innerHTML="";
+ [[-3000,"3000 av. J.-C."],[-2000,"2000"],[-1000,"1000"],[0,"an 0"],[1000,"1000"],[2000,"2000"]].forEach(([y,l])=>{
+  const f=Math.max(0,Math.min(49,y<=0?(y+3000)/100-.5:29.5+y/100));
+  const d=document.createElement("div");d.className="tk";d.style.left=(f/49*100)+"%";d.innerHTML="<i></i>"+l;t.appendChild(d)})}
+
+function validate(){
+ if(!guess)return;ready=false;const w=S[i],k=+$("slider").value,kt=centOfYear(w.y);$("slider").disabled=true;
+ const d=dist(guess.lat,guess.lng,w.lat,w.lng),e=Math.abs(k-kt);
+ const g=geoScore(d),t=timeScore(e),s=g+t;
+ pts.push({w,s,d,e,y:k});
+ const gx=guess.lng+180,gy=90-guess.lat,rx=w.lng+180,ry=90-w.lat;
+ el("line",{x1:gx,y1:gy,x2:rx,y2:ry,stroke:"#8c2f1b","stroke-width":1.5,"stroke-dasharray":"5 4","vector-effect":"non-scaling-stroke"},gM);
+ mark(rx,ry,"#2f7d3a");
+ const cx=(gx+rx)/2,cy=(gy+ry)/2,span=Math.max(Math.abs(gx-rx),Math.abs(gy-ry)*2)*1.6+16;
+ setVB(cx-span/2,cy-span/4,span);
+ $("meta").innerHTML="<b>"+w.t+"</b><br>"+w.a+"<br><span class='mut'>"+w.p+", "+fmt(w.y)+"</span>";
+ $("res").innerHTML="Lieu : à <b>"+Math.round(d).toLocaleString("fr-FR")+" km</b> → "+g+" pts<br>Époque : "+(e==0?"<b>bon siècle !</b>":"écart de <b>"+e+" siècle"+(e>1?"s":"")+"</b>")+"<br><span class='mut'>Votre réponse : "+cLabel(k,false)+" · Réponse : "+cLabel(kt,true)+"</span> → "+t+" pts<br><b>Total : "+s+" / 5 000</b> · <a target='_blank' rel='noopener' href='https://collections.louvre.fr/recherche?q="+encodeURIComponent(w.t)+"'>Fiche du Louvre</a>";
+ $("ok").classList.add("hide");$("next").classList.remove("hide");
+ $("next").textContent=i==9?"Voir le résultat":"Suivant";
+ $("prog").textContent="Œuvre "+(i+1)+" / 10 · "+pts.reduce((a,b)=>a+b.s,0)+" pts";
+}
+function next(){ if(i==9)return finish(); i++;round(); }
+function finish(){
+ $("game").classList.add("hide");$("end").classList.remove("hide");
+ const tot=pts.reduce((a,b)=>a+b.s,0);$("total").textContent=tot.toLocaleString("fr-FR");
+ if(MODE=="daily"){store.set("louvreum:"+dayInfo().key,tot);$("endlab").textContent="Score du jour enregistré — revenez demain pour 10 nouvelles œuvres."}else $("endlab").textContent="Partie libre";
+ $("rec").innerHTML=pts.map(p=>"<div><span>"+p.w.t+"</span><span class='mut'>"+Math.round(p.d)+" km · "+p.e+" siècle(s) · <b>"+p.s+"</b></span></div>").join("");
+ $("prog").textContent="";
+}
+initIntro();
+</script>
+</body>
+</html>
