@@ -17,8 +17,8 @@
         { d: "M 32 222 H 184 V 268 H 32 Z", msg: "La Grande Galerie Ouest n'existe pas au niveau -1" },
       ],
       zones: [
-        { id: "r-b-c", wing: "Richelieu", name: "Richelieu Centre bas", rooms: "100–115", d: "M 222 28 H 324 V 112 H 222 Z", cx: 273, cy: 70 },
-        { id: "r-b-e", wing: "Richelieu", name: "Richelieu Est bas", rooms: "116–129", d: "M 326 28 H 424 V 112 H 326 Z", cx: 375, cy: 70 },
+        { id: "r-b-c", wing: "Richelieu", name: "Richelieu · Cour Marly bas", rooms: "100–103", d: "M 222 28 H 324 V 112 H 222 Z", cx: 273, cy: 70 },
+        { id: "r-b-e", wing: "Richelieu", name: "Richelieu · Cour Puget bas", rooms: "104–105", d: "M 326 28 H 424 V 112 H 326 Z", cx: 375, cy: 70 },
         { id: "s-med", wing: "Sully", name: "Sully · Douves médiévales", rooms: "130–145", d: "M 426 74 H 472 V 222 H 426 Z", cx: 449, cy: 148 },
         { id: "s-spx", wing: "Sully", name: "Sully · Crypte Sud", rooms: "146–159 / 338", d: "M 426 224 H 530 V 268 H 426 Z", cx: 478, cy: 246 },
         { id: "d-b-w", wing: "Denon", name: "Denon · Galeries basses Ouest", rooms: "160–169", d: "M 186 196 H 254 V 268 H 186 Z", cx: 220, cy: 232 },
@@ -40,9 +40,9 @@
         { id: "s-e", wing: "Sully", name: "Sully · Cour Carrée Est", rooms: "311–322", d: "M 556 76 H 602 V 220 H 556 Z", cx: 579, cy: 148 },
         { id: "s-s", wing: "Sully", name: "Sully · Cour Carrée Sud", rooms: "323–337", d: "M 426 222 H 602 V 268 H 426 Z", cx: 514, cy: 245 },
         { id: "s-w", wing: "Sully", name: "Sully · Cour Carrée Ouest", rooms: "339–348", d: "M 426 76 H 472 V 220 H 426 Z", cx: 449, cy: 148 },
-        { id: "d-ma", wing: "Denon", name: "Denon · Galerie Michel-Ange", rooms: "400–406", d: "M 166 222 H 186 V 196 H 254 V 268 H 166 Z", cx: 214, cy: 238 },
-        { id: "d-c", wing: "Denon", name: "Denon · Galerie Sud-Seine", rooms: "407–416", d: "M 256 250 H 344 V 268 H 256 Z", cx: 300, cy: 259 },
-        { id: "d-daru", wing: "Denon", name: "Denon · Galerie Daru & Est", rooms: "417–430", d: "M 346 196 H 424 V 268 H 346 Z", cx: 385, cy: 232 },
+        { id: "d-ma", wing: "Denon", name: "Denon · Galerie Michel-Ange", rooms: "400–403", d: "M 166 222 H 186 V 196 H 254 V 268 H 166 Z", cx: 214, cy: 238 },
+        { id: "d-c", wing: "Denon", name: "Denon · Salle du Manège", rooms: "404–405", d: "M 256 250 H 344 V 268 H 256 Z", cx: 300, cy: 259 },
+        { id: "d-daru", wing: "Denon", name: "Denon · Galerie Daru & Olympie", rooms: "406–430", d: "M 346 196 H 424 V 268 H 346 Z", cx: 385, cy: 232 },
       ],
     },
     "1": {
@@ -95,7 +95,7 @@
 
   function mapRoomToZoneId(wing, floor, num) {
     if (wing === "Richelieu") {
-      if (floor === -1) return num <= 115 ? "r-b-c" : "r-b-e";
+      if (floor === -1) return num <= 103 ? "r-b-c" : "r-b-e";
       if (floor === 0) {
         if (num <= 208) return "r-puget";
         if (num <= 226) return "r-marly";
@@ -143,8 +143,8 @@
       return "d-b-w";
     }
     if (floor === 0) {
-      if (num <= 406) return "d-ma";
-      if (num <= 416) return "d-c";
+      if (num <= 403) return "d-ma";
+      if (num <= 405) return "d-c";
       return "d-daru";
     }
     // Level 1 Denon

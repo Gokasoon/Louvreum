@@ -167,6 +167,22 @@
     return { key, shortDate, dayIndex, label: label.charAt(0).toUpperCase() + label.slice(1) };
   }
 
+  function getDayInfoForKey(dayKey) {
+    const parts = String(dayKey || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return getDayInfo();
+    const [y, m, d] = parts;
+    const dt = new Date(y, m - 1, d);
+    const shortDate = `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+    const dayIndex = Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+    const label = dt.toLocaleDateString("fr-FR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    return { key: dayKey, shortDate, dayIndex, label: label.charAt(0).toUpperCase() + label.slice(1) };
+  }
+
   function dayIndexFromKey(dayKey) {
     const parts = String(dayKey || "").split("-").map(Number);
     if (parts.length !== 3 || parts.some(isNaN)) return null;
@@ -994,11 +1010,11 @@
     }
   }
 
-  function buildShareText(total) {
+  function buildShareText(total, customShortDate = null) {
     const day = getDayInfo();
     const header =
       mode === "daily"
-        ? `🏛️ Louvreum — ${day.shortDate}`
+        ? `🏛️ Louvreum — ${customShortDate || day.shortDate}`
         : `🏛️ Louvreum — ${modeDisplayName(mode)}`;
     const lines = [header, `Score : ${total.toLocaleString("fr-FR")} / 50 000`];
     if (usesWorld(mode)) {
@@ -1122,17 +1138,31 @@
     }
   }
 
-  async function openDailyReview() {
-    const day = getDayInfo();
-    const official = cloudTodayRecord && cloudTodayRecord.day_key === day.key ? cloudTodayRecord : null;
-    const localToday = store.getJSON(`louvreum:daily:${day.key}`, null);
-    const source = official || localToday;
-    if (!source) return;
+  async function openDailyReview(targetDayKey = null) {
+    const today = getDayInfo();
+    const requestedKey = typeof targetDayKey === "string" && targetDayKey ? targetDayKey : today.key;
+    const day = requestedKey === today.key ? today : getDayInfoForKey(requestedKey);
+    const cloud = window.LouvreumCloud;
+
+    let source = null;
+    if (requestedKey === today.key) {
+      const official = cloudTodayRecord && cloudTodayRecord.day_key === today.key ? cloudTodayRecord : null;
+      const localToday = store.getJSON(`louvreum:daily:${today.key}`, null);
+      source = official || localToday;
+    } else {
+      if (cloud && cloud.getUser()) {
+        source = await cloud.getMyDailyScore(requestedKey);
+      }
+      if (!source) {
+        source = store.getJSON(`louvreum:daily:${requestedKey}`, null);
+      }
+    }
+    if (!source) return false;
 
     const savedRounds = Array.isArray(source.rounds) ? source.rounds : [];
     const total = typeof source.total_score === "number" ? source.total_score : (source.total || 0);
     mode = "daily";
-    lastEndTotal = total;
+    lastEndTotal = requestedKey === today.key ? total : lastEndTotal;
 
     // Reconstruct results from synced rounds so phone & PC show identical full recaps
     results = savedRounds
@@ -1160,7 +1190,7 @@
     $("btnPlayAgainFree").textContent = "Nouvelle partie libre";
 
     const shareText = results.length
-      ? buildShareText(total)
+      ? buildShareText(total, day.shortDate)
       : `🏛️ Louvreum — ${day.shortDate}\nScore : ${total.toLocaleString("fr-FR")} / 50 000\nhttps://louvreum.netlify.app/`;
     $("shareGrid").textContent = shareText;
     $("shareFeedback").textContent = "";
@@ -1175,6 +1205,9 @@
 
     const list = $("recapList");
     list.innerHTML = "";
+    if (!results.length) {
+      list.innerHTML = '<div class="lb-empty">Le détail manche par manche n\'était pas enregistré pour ce défi.</div>';
+    }
     results.forEach((r, idx) => {
       const w = r.work;
       const item = document.createElement("div");
@@ -1200,7 +1233,6 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     const commBox = $("endCommunityBox");
-    const cloud = window.LouvreumCloud;
     if (cloud && cloud.isReady()) {
       commBox.classList.remove("hide");
       $("endAuthPrompt").classList.toggle("hide", Boolean(cloud.getUser() && cloud.getProfile()));
@@ -1213,6 +1245,7 @@
     } else {
       commBox.classList.add("hide");
     }
+    return true;
   }
 
   /* -------------------- Community: Chart, Leaderboard & Auth -------------------- */
@@ -1494,17 +1527,31 @@
         const tier = scoreTier(r.total_score, 50000).cls;
         const isToday = r.day_key === todayKey;
         return `
-          <div class="hist-row">
+          <button type="button" class="hist-row" data-day="${escapeHtml(r.day_key)}" title="Revoir le récapitulatif des 10 œuvres de ce défi">
             <span class="hist-date">${escapeHtml(formatDayKeyShort(r.day_key))}${isToday ? '<span class="hist-today">Aujourd\'hui</span>' : ""}</span>
-            <span class="hist-score">${r.total_score.toLocaleString("fr-FR")} <span class="muted" style="font-weight:400">/ 50 000</span></span>
+            <span class="hist-score">${r.total_score.toLocaleString("fr-FR")} <span class="muted" style="font-weight:400">/ 50 000</span><span class="hist-chevron" aria-hidden="true">›</span></span>
             <div class="hist-sub">
               <div class="hist-bar-track"><div class="hist-bar-fill ${tier}" style="width:${pct}%"></div></div>
               <span>🗺️ ${r.geo_score.toLocaleString("fr-FR")} · ⏳ ${r.time_score.toLocaleString("fr-FR")}</span>
             </div>
-          </div>
+          </button>
         `;
       })
       .join("");
+    listEl.querySelectorAll(".hist-row[data-day]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const dk = btn.dataset.day;
+        if (!dk) return;
+        btn.disabled = true;
+        try {
+          const ok = await openDailyReview(dk);
+          if (ok) closeAuthModal();
+          else setModalMsg("profileMsg", "Impossible de charger le récapitulatif de ce défi.", "err");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
   }
 
   function openAuthModal() {
@@ -1650,7 +1697,7 @@
     $("btnEndHome").addEventListener("click", renderIntro);
 
     $("btnPlayDaily").addEventListener("click", () => startGame("daily"));
-    $("btnReviewDaily").addEventListener("click", openDailyReview);
+    $("btnReviewDaily").addEventListener("click", () => openDailyReview());
     $("btnPlayFree").addEventListener("click", openFreeModeModal);
     $("btnPlayVisitor").addEventListener("click", () => startGame("visitor"));
     $("btnPlayCurator").addEventListener("click", () => startGame("curator"));

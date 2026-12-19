@@ -1650,6 +1650,10 @@ a:hover { text-decoration: underline; }
   padding-right: 2px;
 }
 .hist-row {
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--fg);
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px 10px;
@@ -1659,7 +1663,25 @@ a:hover { text-decoration: underline; }
   background: var(--surface-2);
   border: 1px solid var(--border);
   font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
 }
+.hist-row:hover:not(:disabled),
+.hist-row:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface);
+  outline: none;
+}
+.hist-row:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.hist-chevron {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.hist-row:hover .hist-chevron { color: var(--accent); }
 .hist-date {
   font-weight: 600;
   display: flex;
