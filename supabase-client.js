@@ -277,6 +277,49 @@
     };
   }
 
+  async function exportMyData() {
+    if (!state.client || !state.user) throw new Error("Vous devez être connecté.");
+    const [profRes, scoresRes] = await Promise.all([
+      state.client
+        .from("profiles")
+        .select("id, username, current_streak, best_streak, best_score, games_played, last_daily_key, created_at, updated_at")
+        .eq("id", state.user.id)
+        .maybeSingle(),
+      state.client
+        .from("daily_scores")
+        .select("day_key, total_score, geo_score, time_score, rounds, created_at")
+        .eq("user_id", state.user.id)
+        .order("day_key", { ascending: false }),
+    ]);
+    if (profRes.error) throw new Error(friendlyError(profRes.error));
+    if (scoresRes.error) throw new Error(friendlyError(scoresRes.error));
+    return {
+      exported_at: new Date().toISOString(),
+      service: "Louvreum (https://louvreum.netlify.app/)",
+      account: {
+        id: state.user.id,
+        email: state.user.email,
+        created_at: state.user.created_at,
+      },
+      profile: profRes.data || null,
+      daily_scores: scoresRes.data || [],
+    };
+  }
+
+  async function deleteMyAccount() {
+    if (!state.client || !state.user) throw new Error("Vous devez être connecté.");
+    const { error } = await state.client.rpc("delete_my_account");
+    if (error) throw new Error(friendlyError(error));
+    try {
+      await state.client.auth.signOut({ scope: "local" });
+    } catch {
+      /* session already invalidated on server */
+    }
+    state.user = null;
+    state.profile = null;
+    notify();
+  }
+
   function onChange(fn) {
     state.listeners.add(fn);
     return () => state.listeners.delete(fn);
@@ -297,5 +340,7 @@
     getMyDailyScore,
     submitDailyScore,
     getDailyLeaderboard,
+    exportMyData,
+    deleteMyAccount,
   };
 })();

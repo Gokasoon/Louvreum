@@ -14,8 +14,8 @@
   --warn: #b87314;
   --shadow: 0 8px 28px rgba(34, 27, 21, 0.07);
   --radius: 14px;
-  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 [data-theme="dark"] {
@@ -405,6 +405,10 @@ a:hover { text-decoration: underline; }
   margin: 20px 0 0;
   font-size: 12px;
   color: var(--muted);
+}
+.footnote-link {
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* ===== Game View ===== */
@@ -1619,6 +1623,81 @@ a:hover { text-decoration: underline; }
   align-items: center;
 }
 .rename-row .field-input { flex: 1; min-width: 0; }
+
+.profile-rgpd-box {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.profile-rgpd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.danger-link {
+  color: #c24b38;
+  font-size: 12.5px;
+}
+.btn-danger {
+  background: #c24b38;
+  color: #fff;
+}
+.btn-danger:hover:not(:disabled) { background: #a33a29; }
+.delete-confirm-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(194, 75, 56, 0.10);
+  border: 1px solid rgba(194, 75, 56, 0.35);
+  font-size: 13px;
+}
+.delete-confirm-box p { margin: 0 0 10px; }
+.delete-confirm-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.privacy-content {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--fg);
+}
+.privacy-content p { margin: 0 0 10px; }
+.privacy-content h3 {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  margin: 14px 0 6px;
+}
+.privacy-content ul {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.privacy-content code {
+  font-size: 12px;
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.privacy-local-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
 
 /* ===== Free Mode Department Picker ===== */
 .dept-all-btn {

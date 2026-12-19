@@ -1389,12 +1389,34 @@
     setModalMsg("authMsg", "");
     setModalMsg("setupMsg", "");
     setModalMsg("profileMsg", "");
+    $("deleteConfirmBox").classList.add("hide");
     renderAuthModalState();
     $("authModal").classList.remove("hide");
   }
 
   function closeAuthModal() {
     $("authModal").classList.add("hide");
+    $("deleteConfirmBox").classList.add("hide");
+  }
+
+  function openPrivacyModal() {
+    setModalMsg("privacyLocalMsg", "");
+    $("privacyModal").classList.remove("hide");
+  }
+
+  function closePrivacyModal() {
+    $("privacyModal").classList.add("hide");
+  }
+
+  function clearAllLocalLouvreumData() {
+    try {
+      const toRemove = [];
+      for (let k = 0; k < localStorage.length; k++) {
+        const key = localStorage.key(k);
+        if (key && key.startsWith("louvreum:")) toRemove.push(key);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch { /* ignore */ }
   }
 
   async function syncPendingDailyIfAny() {
@@ -1690,6 +1712,69 @@
       if (!$("viewIntro").classList.contains("hide")) renderIntro();
     });
 
+    // RGPD: Export data (JSON) & Permanent account deletion
+    $("btnExportData").addEventListener("click", async () => {
+      const btn = $("btnExportData");
+      btn.disabled = true;
+      setModalMsg("profileMsg", "");
+      try {
+        const payload = await window.LouvreumCloud.exportMyData();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `louvreum-mes-donnees-${getDayInfo().key}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setModalMsg("profileMsg", "Vos données personnelles ont été téléchargées (JSON).", "ok");
+      } catch (err) {
+        setModalMsg("profileMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnDeleteAccount").addEventListener("click", () => {
+      $("deleteConfirmBox").classList.remove("hide");
+    });
+    $("btnCancelDelete").addEventListener("click", () => {
+      $("deleteConfirmBox").classList.add("hide");
+    });
+    $("btnConfirmDelete").addEventListener("click", async () => {
+      const btn = $("btnConfirmDelete");
+      btn.disabled = true;
+      setModalMsg("profileMsg", "");
+      try {
+        await window.LouvreumCloud.deleteMyAccount();
+        clearAllLocalLouvreumData();
+        cloudTodayRecord = null;
+        closeAuthModal();
+        renderIntro();
+      } catch (err) {
+        setModalMsg("profileMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Privacy / RGPD modal
+    $("btnOpenPrivacyIntro").addEventListener("click", openPrivacyModal);
+    $("btnOpenPrivacyAuth").addEventListener("click", () => {
+      closeAuthModal();
+      openPrivacyModal();
+    });
+    $("btnClosePrivacy").addEventListener("click", closePrivacyModal);
+    $("privacyModal").addEventListener("click", (e) => {
+      if (e.target === $("privacyModal")) closePrivacyModal();
+    });
+    $("btnClearLocalData").addEventListener("click", () => {
+      clearAllLocalLouvreumData();
+      setModalMsg("privacyLocalMsg", "Toutes vos données locales sur cet appareil ont été effacées.", "ok");
+      if (!$("viewIntro").classList.contains("hide")) renderIntro();
+    });
+
     // Handle phone rotation / viewport resize cleanly for Leaflet
     let resizeTimer = null;
     const onResize = () => {
@@ -1708,6 +1793,7 @@
         closeAuthModal();
         closeLeaderboardModal();
         closeFreeModeModal();
+        closePrivacyModal();
         return;
       }
       if ($("viewGame").classList.contains("hide")) return;
@@ -1716,7 +1802,8 @@
         !$("helpModal").classList.contains("hide") ||
         !$("authModal").classList.contains("hide") ||
         !$("leaderboardModal").classList.contains("hide") ||
-        !$("freeModeModal").classList.contains("hide");
+        !$("freeModeModal").classList.contains("hide") ||
+        !$("privacyModal").classList.contains("hide");
       if (modalOpen) return;
 
       if (e.key === "Enter") {

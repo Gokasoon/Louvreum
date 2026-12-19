@@ -23,9 +23,6 @@
   <meta name="twitter:title" content="Louvreum — 10 œuvres du Louvre, où et quand ?">
   <meta name="twitter:description" content="10 œuvres du Louvre par jour : photo + matériaux, puis carte du monde, frise et galeries du Louvre.">
   <meta name="twitter:image" content="https://louvreum.netlify.app/og-card.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -121,7 +118,8 @@
         <p class="intro-footnote">
           Données et photographies issues des notices officielles de
           <a href="https://collections.louvre.fr/" target="_blank" rel="noopener">collections.louvre.fr</a>.
-          Usage pédagogique et non commercial.
+          Usage pédagogique et non commercial ·
+          <button class="btn-link footnote-link" id="btnOpenPrivacyIntro" type="button">Confidentialité &amp; RGPD</button>
         </p>
       </div>
     </section>
@@ -397,6 +395,10 @@
         </form>
 
         <p class="auth-msg hide" id="authMsg" role="status" aria-live="polite"></p>
+        <p class="muted" style="margin:12px 0 0;font-size:11.5px;text-align:center">
+          Données hébergées en UE (Paris), zéro pub ni tracking ·
+          <button class="btn-link" id="btnOpenPrivacyAuth" type="button" style="font-size:11.5px">En savoir plus (RGPD)</button>
+        </p>
       </div>
 
       <!-- First-time pseudo setup -->
@@ -447,8 +449,62 @@
         </form>
         <p class="auth-msg hide" id="profileMsg" role="status" aria-live="polite"></p>
 
-        <div style="margin-top:16px;text-align:right">
-          <button class="btn btn-ghost btn-sm" id="btnSignOut" type="button">Se déconnecter</button>
+        <div class="profile-rgpd-box">
+          <div class="block-label" style="margin-bottom:8px">Mes données personnelles (RGPD)</div>
+          <div class="profile-rgpd-actions">
+            <button class="btn btn-secondary btn-sm" id="btnExportData" type="button">📥 Exporter mes données (JSON)</button>
+            <button class="btn btn-ghost btn-sm" id="btnSignOut" type="button">Se déconnecter</button>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn-link danger-link" id="btnDeleteAccount" type="button">Supprimer définitivement mon compte et mes données</button>
+          </div>
+          <div class="delete-confirm-box hide" id="deleteConfirmBox">
+            <p><strong>Action irréversible :</strong> votre compte, votre pseudo et tous vos scores seront définitivement effacés de la base de données.</p>
+            <div class="delete-confirm-btns">
+              <button class="btn btn-danger btn-sm" id="btnConfirmDelete" type="button">Oui, tout supprimer</button>
+              <button class="btn btn-secondary btn-sm" id="btnCancelDelete" type="button">Annuler</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== PRIVACY / RGPD MODAL ========== -->
+  <div class="modal-backdrop hide" id="privacyModal" role="dialog" aria-modal="true" aria-label="Politique de confidentialité et RGPD">
+    <div class="card modal-card lb-modal-card">
+      <div class="help-head">
+        <h2>Confidentialité &amp; RGPD</h2>
+        <button class="icon-btn" id="btnClosePrivacy" type="button" aria-label="Fermer">✕</button>
+      </div>
+      <div class="privacy-content">
+        <p><strong>Louvreum</strong> est un jeu éducatif non commercial, sans publicité, sans Google Analytics ni traceur tiers.</p>
+
+        <h3>1. Données collectées &amp; finalités</h3>
+        <ul>
+          <li><strong>En mode invité (sans compte) :</strong> aucune donnée personnelle n'est transmise à nos serveurs. Seul le stockage local de votre navigateur (<code>localStorage</code>) mémorise votre thème, vos scores locaux et la reprise de votre partie du jour (exempté de bandeau cookies selon la CNIL car strictement nécessaire au fonctionnement).</li>
+          <li><strong>Avec un compte (optionnel) :</strong> adresse email (strictement privée, utilisée uniquement pour l'authentification), mot de passe haché avec <code>bcrypt</code> (jamais stocké en clair), pseudo public choisi et historique des scores du défi du jour (classement et synchronisation entre vos appareils).</li>
+        </ul>
+
+        <h3>2. Hébergement &amp; sécurité</h3>
+        <ul>
+          <li><strong>Base de données &amp; authentification :</strong> Supabase, hébergée en Union Européenne (<strong>Paris, <code>eu-west-3</code></strong>), protégée par Row Level Security (RLS) et chiffrement HTTPS/TLS.</li>
+          <li><strong>Hébergement statique :</strong> Netlify (sans cookies publicitaires ni analytiques).</li>
+          <li><strong>Contenus tiers :</strong> les photographies d'œuvres proviennent de <code>collections.louvre.fr</code> et les tuiles cartographiques d'Esri (chargées directement par votre navigateur). Aucune police externe Google Fonts n'est appelée.</li>
+        </ul>
+
+        <h3>3. Durée de conservation &amp; vos droits (Art. 15 à 20 RGPD)</h3>
+        <p>Vos données de compte sont conservées tant que votre compte reste actif. Vous pouvez exercer vos droits directement et immédiatement en autonomie :</p>
+        <ul>
+          <li><strong>Rectification :</strong> modifiez votre pseudo à tout moment dans <em>Mon profil</em>.</li>
+          <li><strong>Accès &amp; portabilité :</strong> téléchargez toutes vos données au format JSON depuis <em>Mon profil</em>.</li>
+          <li><strong>Effacement :</strong> supprimez définitivement votre compte, votre profil et tous vos scores en un clic depuis <em>Mon profil</em> (suppression en cascade immédiate).</li>
+        </ul>
+
+        <div class="privacy-local-box">
+          <span>Effacer les données enregistrées localement sur cet appareil (scores locaux, thème, reprise en cours) :</span>
+          <button class="btn btn-secondary btn-sm" id="btnClearLocalData" type="button">Effacer mes données locales</button>
+          <span class="auth-msg hide" id="privacyLocalMsg" role="status" aria-live="polite"></span>
         </div>
       </div>
     </div>
