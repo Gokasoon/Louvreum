@@ -586,6 +586,42 @@
   let pwSignupMode = false;
   let isSyncingCloud = false;
   let triedAutoUsernameFor = null;
+  let profileHistoryCache = new Map();
+  let lastFocusedBeforeModal = null;
+
+  const MODAL_IDS = ["lightboxModal", "helpModal", "authModal", "leaderboardModal", "freeModeModal", "privacyModal"];
+
+  function isAnyModalOpen() {
+    return MODAL_IDS.some((id) => !$(id).classList.contains("hide"));
+  }
+
+  function openModalEl(modalEl, preferredFocusEl = null) {
+    if (!isAnyModalOpen() && document.activeElement instanceof HTMLElement) {
+      lastFocusedBeforeModal = document.activeElement;
+    }
+    modalEl.classList.remove("hide");
+    requestAnimationFrame(() => {
+      const target =
+        (preferredFocusEl && !preferredFocusEl.classList.contains("hide") && !preferredFocusEl.closest(".hide")
+          ? preferredFocusEl
+          : null) ||
+        [...modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+          .find((el) => !el.closest(".hide") && el.offsetParent !== null);
+      if (target && typeof target.focus === "function") {
+        target.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function closeModalEl(modalEl) {
+    if (modalEl.classList.contains("hide")) return;
+    modalEl.classList.add("hide");
+    if (!isAnyModalOpen() && lastFocusedBeforeModal && document.contains(lastFocusedBeforeModal)) {
+      const prev = lastFocusedBeforeModal;
+      lastFocusedBeforeModal = null;
+      if (typeof prev.focus === "function") prev.focus({ preventScroll: true });
+    }
+  }
 
   function renderIntro() {
     const day = getDayInfo();
@@ -1150,7 +1186,11 @@
       const localToday = store.getJSON(`louvreum:daily:${today.key}`, null);
       source = official || localToday;
     } else {
-      if (cloud && cloud.getUser()) {
+      const cached = profileHistoryCache.get(requestedKey);
+      if (cached && Array.isArray(cached.rounds)) {
+        source = cached;
+      }
+      if (!source && cloud && cloud.getUser()) {
         source = await cloud.getMyDailyScore(requestedKey);
       }
       if (!source) {
@@ -1405,7 +1445,7 @@
     $("lbDistSummary").textContent = "Chargement…";
     $("lbDistChart").innerHTML = "";
     $("lbList").innerHTML = '<div class="lb-empty">Chargement du classement…</div>';
-    $("leaderboardModal").classList.remove("hide");
+    openModalEl($("leaderboardModal"), $("btnCloseLb"));
 
     const cloud = window.LouvreumCloud;
     if (!cloud || !cloud.isReady()) {
@@ -1425,7 +1465,7 @@
   }
 
   function closeLeaderboardModal() {
-    $("leaderboardModal").classList.add("hide");
+    closeModalEl($("leaderboardModal"));
   }
 
   function setModalMsg(elId, text, type) {
@@ -1498,6 +1538,75 @@
     return dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
   }
 
+  function renderProfileMastery(rows) {
+    const box = $("profileMasteryBox");
+    const listEl = $("profileMasteryList");
+    const metaEl = $("profileMasteryMeta");
+    if (!box || !listEl) return;
+
+    const statsByDept = new Map();
+    let totalWorks = 0;
+    for (const row of rows || []) {
+      const rounds = Array.isArray(row.rounds) ? row.rounds : [];
+      for (const r of rounds) {
+        const w = ARTWORK_BY_ID.get(r.id);
+        if (!w) continue;
+        totalWorks++;
+        const entry = statsByDept.get(w.dept) || { count: 0, sum: 0 };
+        entry.count++;
+        entry.sum += Math.max(0, Math.min(5000, Number(r.s) || 0));
+        statsByDept.set(w.dept, entry);
+      }
+    }
+
+    if (!totalWorks || !statsByDept.size) {
+      box.classList.add("hide");
+      listEl.innerHTML = "";
+      if (metaEl) metaEl.textContent = "";
+      return;
+    }
+
+    const ranked = [...statsByDept.entries()]
+      .map(([dept, st]) => {
+        const avgScore = st.sum / st.count;
+        const pct = Math.max(0, Math.min(100, Math.round((avgScore / 5000) * 100)));
+        return { dept, count: st.count, pct, tier: scoreTier(avgScore, 5000).cls };
+      })
+      .sort((a, b) => b.pct - a.pct || b.count - a.count);
+
+    if (metaEl) {
+      metaEl.textContent = `${totalWorks} œuvre${totalWorks > 1 ? "s" : ""} · cliquer pour réviser`;
+    }
+    listEl.innerHTML = ranked
+      .map((item) => {
+        const meta = DEPT_META[item.dept] || { short: item.dept, icon: "🏛️" };
+        return `
+          <button type="button" class="mastery-row" data-mastery-dept="${escapeHtml(item.dept)}" title="Lancer une partie libre 100 % ${escapeHtml(meta.short)}">
+            <span class="mastery-name">
+              <span aria-hidden="true">${meta.icon}</span>
+              <span class="mastery-name-txt">${escapeHtml(meta.short)}</span>
+              <span class="mastery-cnt">(${item.count})</span>
+            </span>
+            <span class="mastery-pct">${item.pct} %<span class="hist-chevron" aria-hidden="true">›</span></span>
+            <div class="mastery-bar-wrap">
+              <div class="hist-bar-track"><div class="hist-bar-fill ${item.tier}" style="width:${Math.max(3, item.pct)}%"></div></div>
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".mastery-row[data-mastery-dept]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const dept = btn.dataset.masteryDept;
+        if (!dept) return;
+        closeAuthModal();
+        startGame("free", dept);
+      });
+    });
+    box.classList.remove("hide");
+  }
+
   async function loadProfileHistory() {
     const cloud = window.LouvreumCloud;
     const listEl = $("profileHistoryList");
@@ -1509,6 +1618,8 @@
     const rows = await cloud.getMyHistory(500);
     // Ignore stale response if user signed out or switched mid-request
     if (!cloud.getUser() || cloud.getUser().id !== userId) return;
+    profileHistoryCache = new Map(rows.map((r) => [r.day_key, r]));
+    renderProfileMastery(rows);
     if (!rows.length) {
       listEl.innerHTML = '<div class="lb-empty" style="padding:10px">Aucun défi du jour enregistré pour le moment.</div>';
       return;
@@ -1565,24 +1676,37 @@
       $("formPassword").classList.remove("hide");
     }
     renderAuthModalState();
-    $("authModal").classList.remove("hide");
+    const prefFocus =
+      !$("authResetPasswordView").classList.contains("hide") ? $("newPwInput") :
+      !$("authSetupProfileView").classList.contains("hide") ? $("setupUsername") :
+      !$("authSignedOutView").classList.contains("hide") ? $("pwEmail") :
+      $("btnCloseAuth");
+    openModalEl($("authModal"), prefFocus);
     if (window.LouvreumCloud && window.LouvreumCloud.getUser() && window.LouvreumCloud.getProfile()) {
       loadProfileHistory();
     }
   }
 
   function closeAuthModal() {
-    $("authModal").classList.add("hide");
     $("deleteConfirmBox").classList.add("hide");
+    closeModalEl($("authModal"));
   }
 
   function openPrivacyModal() {
     setModalMsg("privacyLocalMsg", "");
-    $("privacyModal").classList.remove("hide");
+    openModalEl($("privacyModal"), $("btnClosePrivacy"));
   }
 
   function closePrivacyModal() {
-    $("privacyModal").classList.add("hide");
+    closeModalEl($("privacyModal"));
+  }
+
+  function openHelpModal() {
+    openModalEl($("helpModal"), $("btnCloseHelp"));
+  }
+
+  function closeHelpModal() {
+    closeModalEl($("helpModal"));
   }
 
   function clearAllLocalLouvreumData() {
@@ -1642,11 +1766,11 @@
     if (!currentImgUrl) return;
     $("lightboxImg").src = currentImgUrl;
     $("lightboxMat").textContent = $("materialsText").textContent;
-    $("lightboxModal").classList.remove("hide");
+    openModalEl($("lightboxModal"), $("btnCloseLightbox"));
   }
 
   function closeLightbox() {
-    $("lightboxModal").classList.add("hide");
+    closeModalEl($("lightboxModal"));
   }
 
   function openFreeModeModal() {
@@ -1677,11 +1801,11 @@
         startGame("free", btn.dataset.dept);
       });
     });
-    $("freeModeModal").classList.remove("hide");
+    openModalEl($("freeModeModal"), $("btnFreeAllDepts"));
   }
 
   function closeFreeModeModal() {
-    $("freeModeModal").classList.add("hide");
+    closeModalEl($("freeModeModal"));
   }
 
   /* -------------------- Event Wiring -------------------- */
@@ -1756,10 +1880,10 @@
     });
 
     // Help modal
-    $("btnHelp").addEventListener("click", () => $("helpModal").classList.remove("hide"));
-    $("btnCloseHelp").addEventListener("click", () => $("helpModal").classList.add("hide"));
+    $("btnHelp").addEventListener("click", openHelpModal);
+    $("btnCloseHelp").addEventListener("click", closeHelpModal);
     $("helpModal").addEventListener("click", (e) => {
-      if (e.target === $("helpModal")) $("helpModal").classList.add("hide");
+      if (e.target === $("helpModal")) closeHelpModal();
     });
 
     // Leaderboard modal
@@ -1951,6 +2075,7 @@
     $("btnSignOut").addEventListener("click", async () => {
       await window.LouvreumCloud.signOut();
       cloudTodayRecord = null;
+      profileHistoryCache.clear();
       closeAuthModal();
       if (!$("viewIntro").classList.contains("hide")) renderIntro();
     });
@@ -1993,6 +2118,7 @@
         await window.LouvreumCloud.deleteMyAccount();
         clearAllLocalLouvreumData();
         cloudTodayRecord = null;
+        profileHistoryCache.clear();
         closeAuthModal();
         renderIntro();
       } catch (err) {
@@ -2032,7 +2158,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeLightbox();
-        $("helpModal").classList.add("hide");
+        closeHelpModal();
         closeAuthModal();
         closeLeaderboardModal();
         closeFreeModeModal();

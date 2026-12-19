@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /scripts/
+Disallow: /TODO.md
+Disallow: /GEMINI.md
+Disallow: /louvreum.html
+Disallow: /data/artworks.json

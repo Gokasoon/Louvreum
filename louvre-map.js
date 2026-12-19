@@ -342,7 +342,11 @@
           isTarget ? "is-target" : "",
           !enabled ? "is-locked" : "",
         ].filter(Boolean).join(" ");
-        return `<path d="${z.d}" fill-rule="evenodd" class="${cls}" data-zone="${z.id}"></path>`;
+        const ariaLbl = `${z.name} (salles ${z.rooms})`.replace(/"/g, "&quot;");
+        const kbdAttrs = enabled
+          ? ` tabindex="0" role="button" aria-label="${ariaLbl}" aria-pressed="${isSel}"`
+          : ` aria-label="${ariaLbl}"`;
+        return `<path d="${z.d}" fill-rule="evenodd" class="${cls}" data-zone="${z.id}"${kbdAttrs}></path>`;
       }).join("");
 
       // Optional Repères overlay (OFF by default)
@@ -445,25 +449,38 @@
         </svg>
       `;
 
-      // Bind sector clicks
+      // Bind sector clicks & keyboard activation (Enter / Space)
+      const selectZoneById = (zoneId, restoreFocus = false) => {
+        if (!enabled) return;
+        const z = getZone(activeFloor, zoneId);
+        if (!z) return;
+        hideToast();
+        guess = {
+          wing: z.wing,
+          floor: activeFloor,
+          zoneId: z.id,
+          zoneName: z.name,
+          x: z.cx,
+          y: z.cy,
+        };
+        updateFloorTabs();
+        renderSvg();
+        if (restoreFocus) {
+          const nextEl = svgWrap.querySelector(`.lp-sector[data-zone="${zoneId}"]`);
+          if (nextEl) nextEl.focus();
+        }
+        if (typeof onGuessCallback === "function") {
+          onGuessCallback({ ...guess });
+        }
+      };
+
       svgWrap.querySelectorAll(".lp-sector").forEach((el) => {
-        el.addEventListener("click", () => {
-          if (!enabled) return;
-          const z = getZone(activeFloor, el.dataset.zone);
-          if (!z) return;
-          hideToast();
-          guess = {
-            wing: z.wing,
-            floor: activeFloor,
-            zoneId: z.id,
-            zoneName: z.name,
-            x: z.cx,
-            y: z.cy,
-          };
-          updateFloorTabs();
-          renderSvg();
-          if (typeof onGuessCallback === "function") {
-            onGuessCallback({ ...guess });
+        el.addEventListener("click", () => selectZoneById(el.dataset.zone, false));
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            selectZoneById(el.dataset.zone, true);
           }
         });
       });

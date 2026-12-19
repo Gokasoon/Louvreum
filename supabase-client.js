@@ -245,7 +245,7 @@
     if (!state.client || !state.user) return [];
     let query = state.client
       .from("daily_scores")
-      .select("day_key, total_score, geo_score, time_score")
+      .select("day_key, total_score, geo_score, time_score, rounds")
       .eq("user_id", state.user.id)
       .order("day_key", { ascending: false });
     if (limit > 0) query = query.limit(limit);
