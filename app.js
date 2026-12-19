@@ -1389,6 +1389,55 @@
     }
   }
 
+  function formatDayKeyShort(dayKey) {
+    const parts = String(dayKey || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return dayKey;
+    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    return dt.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  async function loadProfileHistory() {
+    const cloud = window.LouvreumCloud;
+    const listEl = $("profileHistoryList");
+    const metaEl = $("profileHistoryMeta");
+    if (!cloud || !cloud.getUser() || !listEl) return;
+    const userId = cloud.getUser().id;
+    if (metaEl) metaEl.textContent = "";
+    listEl.innerHTML = '<div class="lb-empty" style="padding:10px">Chargement de votre historique…</div>';
+    const rows = await cloud.getMyHistory(500);
+    // Ignore stale response if user signed out or switched mid-request
+    if (!cloud.getUser() || cloud.getUser().id !== userId) return;
+    if (!rows.length) {
+      listEl.innerHTML = '<div class="lb-empty" style="padding:10px">Aucun défi du jour enregistré pour le moment.</div>';
+      return;
+    }
+    if (metaEl) {
+      const avg = Math.round(rows.reduce((sum, r) => sum + r.total_score, 0) / rows.length);
+      metaEl.textContent =
+        rows.length > 1
+          ? `${rows.length} défis · moy. ${avg.toLocaleString("fr-FR")}`
+          : "1 défi";
+    }
+    const todayKey = getDayInfo().key;
+    listEl.innerHTML = rows
+      .map((r) => {
+        const pct = Math.max(2, Math.min(100, Math.round((r.total_score / 50000) * 100)));
+        const tier = scoreTier(r.total_score, 50000).cls;
+        const isToday = r.day_key === todayKey;
+        return `
+          <div class="hist-row">
+            <span class="hist-date">${escapeHtml(formatDayKeyShort(r.day_key))}${isToday ? '<span class="hist-today">Aujourd\'hui</span>' : ""}</span>
+            <span class="hist-score">${r.total_score.toLocaleString("fr-FR")} <span class="muted" style="font-weight:400">/ 50 000</span></span>
+            <div class="hist-sub">
+              <div class="hist-bar-track"><div class="hist-bar-fill ${tier}" style="width:${pct}%"></div></div>
+              <span>🗺️ ${r.geo_score.toLocaleString("fr-FR")} · ⏳ ${r.time_score.toLocaleString("fr-FR")}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
   function openAuthModal() {
     setModalMsg("authMsg", "");
     setModalMsg("setupMsg", "");
@@ -1401,6 +1450,9 @@
     }
     renderAuthModalState();
     $("authModal").classList.remove("hide");
+    if (window.LouvreumCloud && window.LouvreumCloud.getUser() && window.LouvreumCloud.getProfile()) {
+      loadProfileHistory();
+    }
   }
 
   function closeAuthModal() {
@@ -1690,6 +1742,7 @@
         $("newPwConfirm").value = "";
         setModalMsg("profileMsg", "Mot de passe mis à jour avec succès !", "ok");
         renderAuthModalState();
+        if (window.LouvreumCloud.getProfile()) loadProfileHistory();
       } catch (err) {
         setModalMsg("newPwMsg", err.message, "err");
       } finally {

@@ -240,6 +240,22 @@
     return data || null;
   }
 
+  async function getMyHistory(limit = 500) {
+    if (!state.client || !state.user) return [];
+    let query = state.client
+      .from("daily_scores")
+      .select("day_key, total_score, geo_score, time_score")
+      .eq("user_id", state.user.id)
+      .order("day_key", { ascending: false });
+    if (limit > 0) query = query.limit(limit);
+    const { data, error } = await query;
+    if (error) {
+      console.warn("getMyHistory error:", error);
+      return [];
+    }
+    return data || [];
+  }
+
   async function submitDailyScore({ dayKey, totalScore, geoScore, timeScore, rounds }) {
     if (!state.client || !state.user || !state.profile) {
       return { saved: false, reason: "no_profile" };
@@ -372,6 +388,7 @@
     saveUsername,
     refreshProfile,
     getMyDailyScore,
+    getMyHistory,
     submitDailyScore,
     getDailyLeaderboard,
     exportMyData,
