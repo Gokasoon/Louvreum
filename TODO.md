@@ -1,0 +1,5 @@
+- comptes + leaderboard
+- toutes les oeuvres du Louvre, possible ? (ttes verifiees ofc)
+- nouveau mode par difficulte ? (facile = oeuvres les plus connues...)
+- replacer les oeuvres dans les galleries du Louvre directement (avec le plan de celui-ci) (check le site des collections du louvre les infos y sont normalement)
+- 

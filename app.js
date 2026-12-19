@@ -361,20 +361,36 @@
     $("viewEnd").classList.toggle("hide", name !== "end");
   }
 
+  // Cloud state
+  let cloudTodayRecord = null;
+  let lastEndTotal = null;
+  let pwSignupMode = false;
+  let isSyncingCloud = false;
+
   function renderIntro() {
     const day = getDayInfo();
-    const stats = store.getJSON("louvreum:stats", { streak: 0, lastDay: null, best: 0, games: 0 });
-    const todaySaved = store.getJSON(`louvreum:daily:${day.key}`, null);
+    const localStats = store.getJSON("louvreum:stats", { streak: 0, lastDay: null, best: 0, games: 0 });
+    const localToday = store.getJSON(`louvreum:daily:${day.key}`, null);
+    const cloud = window.LouvreumCloud;
+    const profile = cloud ? cloud.getProfile() : null;
 
     $("dailyDateLabel").textContent = day.label;
     $("statCollection").textContent = ARTWORKS.length.toLocaleString("fr-FR");
     $("statDepts").textContent = new Set(ARTWORKS.map((w) => w.dept)).size;
-    $("statStreak").textContent = stats.streak || 0;
-    $("statBest").textContent = stats.best ? stats.best.toLocaleString("fr-FR") : "—";
 
-    if (todaySaved) {
+    const displayStreak = profile ? profile.current_streak : (localStats.streak || 0);
+    const displayBest = profile ? Math.max(profile.best_score || 0, localStats.best || 0) : (localStats.best || 0);
+    $("statStreak").textContent = displayStreak;
+    $("statBest").textContent = displayBest ? displayBest.toLocaleString("fr-FR") : "—";
+
+    const officialToday = cloudTodayRecord && cloudTodayRecord.day_key === day.key ? cloudTodayRecord : null;
+    if (officialToday) {
       $("dailyStatus").innerHTML =
-        `Vous avez déjà terminé le défi du jour avec <strong>${todaySaved.total.toLocaleString("fr-FR")} / 50 000 pts</strong>.`;
+        `Défi du jour enregistré : <strong>${officialToday.total_score.toLocaleString("fr-FR")} / 50 000 pts</strong> (synchronisé sur votre compte).`;
+      $("btnPlayDaily").textContent = "Rejouer (hors classement)";
+    } else if (localToday) {
+      $("dailyStatus").innerHTML =
+        `Vous avez déjà terminé le défi du jour avec <strong>${localToday.total.toLocaleString("fr-FR")} / 50 000 pts</strong>.`;
       $("btnPlayDaily").textContent = "Rejouer le défi du jour";
     } else {
       $("dailyStatus").textContent = "10 œuvres identiques pour tous les joueurs aujourd'hui.";
@@ -606,14 +622,26 @@
     return `${header}\nScore : ${total.toLocaleString("fr-FR")} / 50 000\n🗺️ ${geoRow}\n⏳ ${timeRow}\nhttps://louvreum.netlify.app/`;
   }
 
-  function finishGame() {
+  async function finishGame() {
     const total = results.reduce((acc, r) => acc + r.total, 0);
+    const totalGeo = results.reduce((acc, r) => acc + r.geoPts, 0);
+    const totalTime = results.reduce((acc, r) => acc + r.timePts, 0);
     const day = getDayInfo();
+    lastEndTotal = mode === "daily" ? total : null;
 
-    // Update persistent stats
+    // Update persistent local stats
     const stats = store.getJSON("louvreum:stats", { streak: 0, lastDayIdx: null, best: 0, games: 0 });
     stats.games = (stats.games || 0) + 1;
     if (total > (stats.best || 0)) stats.best = total;
+    const compactRounds = results.map((r) => ({
+      id: r.work.id,
+      d: Math.round(r.distKm),
+      e: r.centDiff,
+      g: r.geoPts,
+      t: r.timePts,
+      s: r.total,
+    }));
+
     if (mode === "daily") {
       if (stats.lastDayIdx === day.dayIndex - 1) {
         stats.streak = (stats.streak || 0) + 1;
@@ -622,6 +650,13 @@
       }
       stats.lastDayIdx = day.dayIndex;
       store.setJSON(`louvreum:daily:${day.key}`, { total, date: day.key });
+      store.setJSON(`louvreum:pendingDaily:${day.key}`, {
+        dayKey: day.key,
+        totalScore: total,
+        geoScore: totalGeo,
+        timeScore: totalTime,
+        rounds: compactRounds,
+      });
     }
     store.setJSON("louvreum:stats", stats);
 
@@ -667,6 +702,291 @@
     $("topbarProgress").textContent = "";
     showView("end");
     window.scrollTo({ top: 0, behavior: "smooth" });
+
+    // Cloud sync + distribution chart & daily leaderboard
+    const commBox = $("endCommunityBox");
+    if (mode === "daily" && window.LouvreumCloud && window.LouvreumCloud.isReady()) {
+      commBox.classList.remove("hide");
+      await syncEndScreenCommunity(day.key, total, totalGeo, totalTime, compactRounds);
+    } else {
+      commBox.classList.add("hide");
+    }
+  }
+
+  /* -------------------- Community: Chart, Leaderboard & Auth -------------------- */
+  function renderDistributionChart(containerEl, summaryEl, scores, myScore) {
+    const buckets = new Array(10).fill(0);
+    const list = Array.isArray(scores) ? [...scores] : [];
+    // Include player's own score in preview even if not yet submitted (guest)
+    const displayScores = list.length ? list : (typeof myScore === "number" ? [myScore] : []);
+
+    for (const s of displayScores) {
+      const idx = Math.min(9, Math.max(0, Math.floor(s / 5000)));
+      buckets[idx]++;
+    }
+    const maxCount = Math.max(1, ...buckets);
+    const myBucket = typeof myScore === "number" ? Math.min(9, Math.max(0, Math.floor(myScore / 5000))) : -1;
+
+    if (!displayScores.length) {
+      summaryEl.textContent = "Aucun score enregistré aujourd'hui pour le moment.";
+      containerEl.innerHTML = '<div class="lb-empty">Soyez le premier à compléter le défi du jour !</div>';
+      return;
+    }
+
+    const avg = Math.round(displayScores.reduce((a, b) => a + b, 0) / displayScores.length);
+    if (typeof myScore === "number" && list.length > 1) {
+      const below = list.filter((s) => s < myScore).length;
+      const pct = Math.round((below / (list.length - 1)) * 100);
+      summaryEl.textContent = `Mieux que ${pct} % des joueurs · Moy. ${avg.toLocaleString("fr-FR")} pts (${list.length} joueurs)`;
+    } else if (list.length === 1) {
+      summaryEl.textContent = `1 joueur aujourd'hui · Moy. ${avg.toLocaleString("fr-FR")} pts`;
+    } else if (list.length > 1) {
+      summaryEl.textContent = `${list.length} joueurs aujourd'hui · Moy. ${avg.toLocaleString("fr-FR")} pts`;
+    } else {
+      summaryEl.textContent = "Connectez-vous pour apparaître dans les statistiques du jour.";
+    }
+
+    const W = 400;
+    const H = 104;
+    const padL = 8;
+    const padR = 8;
+    const padT = 16;
+    const padB = 22;
+    const chartH = H - padT - padB;
+    const step = (W - padL - padR) / 10;
+    const barW = step - 6;
+
+    let bars = "";
+    let curvePts = [];
+    for (let i = 0; i < 10; i++) {
+      const h = buckets[i] > 0 ? Math.max(5, (buckets[i] / maxCount) * chartH) : 2;
+      const x = padL + i * step + 3;
+      const y = padT + (chartH - h);
+      const isMine = i === myBucket;
+      const fill = isMine ? "var(--accent)" : "var(--border)";
+      const opacity = buckets[i] > 0 ? (isMine ? "1" : "0.85") : "0.35";
+      bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${fill}" opacity="${opacity}"></rect>`;
+      if (isMine) {
+        const cx = x + barW / 2;
+        bars += `<text x="${cx.toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent)">Vous</text>`;
+      }
+      curvePts.push(`${(x + barW / 2).toFixed(1)},${y.toFixed(1)}`);
+    }
+
+    const axisLabels = [
+      [0, "0"], [2, "10k"], [4, "20k"], [6, "30k"], [8, "40k"], [10, "50k"],
+    ];
+    let labels = "";
+    for (const [idx, txt] of axisLabels) {
+      const lx = padL + idx * step;
+      const anchor = idx === 0 ? "start" : idx === 10 ? "end" : "middle";
+      labels += `<text x="${lx.toFixed(1)}" y="${H - 5}" text-anchor="${anchor}" font-size="9.5" fill="var(--muted)">${txt}</text>`;
+    }
+
+    containerEl.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogramme des scores du jour">
+        <line x1="${padL}" y1="${padT + chartH}" x2="${W - padR}" y2="${padT + chartH}" stroke="var(--border)" stroke-width="1"></line>
+        ${bars}
+        <polyline fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-opacity="0.45" points="${curvePts.join(" ")}"></polyline>
+        ${labels}
+      </svg>
+    `;
+  }
+
+  function renderLeaderboardRows(containerEl, rows, limit = 30) {
+    if (!rows || !rows.length) {
+      containerEl.innerHTML = '<div class="lb-empty">Aucun score enregistré aujourd\'hui. Jouez le défi du jour et connectez-vous pour ouvrir le classement !</div>';
+      return;
+    }
+    const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
+    containerEl.innerHTML = rows
+      .slice(0, limit)
+      .map((r) => `
+        <div class="lb-row${r.isMe ? " is-me" : ""}">
+          <span class="lb-rank">${medals[r.rank] || "#" + r.rank}</span>
+          <div class="lb-user">
+            <span class="lb-name">${escapeHtml(r.username)}${r.isMe ? " (vous)" : ""}</span>
+            ${r.streak > 0 ? `<span class="lb-streak">🔥 ${r.streak}</span>` : ""}
+          </div>
+          <span class="lb-score">${r.total.toLocaleString("fr-FR")} pts</span>
+        </div>
+      `)
+      .join("");
+  }
+
+  async function syncEndScreenCommunity(dayKey, total, totalGeo, totalTime, compactRounds) {
+    const cloud = window.LouvreumCloud;
+    const authPrompt = $("endAuthPrompt");
+    const syncNotice = $("endSyncNotice");
+    authPrompt.classList.add("hide");
+    syncNotice.classList.add("hide");
+
+    const user = cloud.getUser();
+    const profile = cloud.getProfile();
+
+    if (user && profile) {
+      const res = await cloud.submitDailyScore({
+        dayKey,
+        totalScore: total,
+        geoScore: totalGeo,
+        timeScore: totalTime,
+        rounds: compactRounds,
+      });
+      store.set(`louvreum:pendingDaily:${dayKey}`, "");
+      cloudTodayRecord = await cloud.getMyDailyScore(dayKey);
+      const updatedProf = cloud.getProfile();
+      if (res.saved) {
+        syncNotice.textContent = `Score officiel enregistré ! Série synchronisée : 🔥 ${updatedProf?.current_streak || 1} jour${(updatedProf?.current_streak || 1) > 1 ? "s" : ""}.`;
+        syncNotice.classList.remove("hide");
+      } else if (res.reason === "already_submitted") {
+        const official = cloudTodayRecord ? cloudTodayRecord.total_score.toLocaleString("fr-FR") : "—";
+        syncNotice.textContent = `Rejeu hors classement — votre score officiel du jour reste ${official} / 50 000 pts.`;
+        syncNotice.classList.remove("hide");
+      }
+    } else if (user && !profile) {
+      openAuthModal();
+    } else {
+      authPrompt.classList.remove("hide");
+    }
+
+    const lb = await cloud.getDailyLeaderboard(dayKey);
+    if (lb) {
+      const refScore = cloudTodayRecord && cloudTodayRecord.day_key === dayKey ? cloudTodayRecord.total_score : total;
+      renderDistributionChart($("endDistChart"), $("endDistSummary"), lb.scores, refScore);
+      renderLeaderboardRows($("endLeaderboardList"), lb.top, 8);
+    }
+  }
+
+  async function openLeaderboardModal() {
+    const day = getDayInfo();
+    $("lbDateLabel").textContent = `Défi du ${day.label}`;
+    $("lbDistSummary").textContent = "Chargement…";
+    $("lbDistChart").innerHTML = "";
+    $("lbList").innerHTML = '<div class="lb-empty">Chargement du classement…</div>';
+    $("leaderboardModal").classList.remove("hide");
+
+    const cloud = window.LouvreumCloud;
+    if (!cloud || !cloud.isReady()) {
+      $("lbList").innerHTML = '<div class="lb-empty">Classement indisponible hors connexion.</div>';
+      $("lbDistSummary").textContent = "";
+      return;
+    }
+    const lb = await cloud.getDailyLeaderboard(day.key);
+    if (!lb) {
+      $("lbList").innerHTML = '<div class="lb-empty">Impossible de charger le classement pour le moment.</div>';
+      $("lbDistSummary").textContent = "";
+      return;
+    }
+    const myScore = lb.myRow ? lb.myRow.total : (lastEndTotal ?? null);
+    renderDistributionChart($("lbDistChart"), $("lbDistSummary"), lb.scores, myScore);
+    renderLeaderboardRows($("lbList"), lb.top, 30);
+  }
+
+  function closeLeaderboardModal() {
+    $("leaderboardModal").classList.add("hide");
+  }
+
+  function setModalMsg(elId, text, type) {
+    const el = $(elId);
+    if (!text) {
+      el.classList.add("hide");
+      el.textContent = "";
+      return;
+    }
+    el.textContent = text;
+    el.className = `auth-msg ${type === "err" ? "err" : "ok"}`;
+    el.classList.remove("hide");
+  }
+
+  function updateAccountUI() {
+    const cloud = window.LouvreumCloud;
+    const user = cloud ? cloud.getUser() : null;
+    const profile = cloud ? cloud.getProfile() : null;
+    const pill = $("btnAccount");
+    const lbl = $("accountBtnLabel");
+
+    if (user && profile) {
+      pill.classList.add("signed-in");
+      lbl.textContent = profile.current_streak > 0 ? `${profile.username} · 🔥${profile.current_streak}` : profile.username;
+    } else if (user) {
+      pill.classList.add("signed-in");
+      lbl.textContent = "Choisir pseudo";
+    } else {
+      pill.classList.remove("signed-in");
+      lbl.textContent = "Connexion";
+    }
+    renderAuthModalState();
+  }
+
+  function renderAuthModalState() {
+    const cloud = window.LouvreumCloud;
+    const user = cloud ? cloud.getUser() : null;
+    const profile = cloud ? cloud.getProfile() : null;
+
+    $("authSignedOutView").classList.toggle("hide", Boolean(user));
+    $("authSetupProfileView").classList.toggle("hide", !(user && !profile));
+    $("authProfileView").classList.toggle("hide", !(user && profile));
+
+    if (user && profile) {
+      $("authModalTitle").textContent = "Mon profil";
+      $("profileAvatar").textContent = (profile.username || "L").charAt(0).toUpperCase();
+      $("profileName").textContent = profile.username;
+      $("profileEmail").textContent = user.email || "";
+      $("profStreak").textContent = profile.current_streak || 0;
+      $("profBestStreak").textContent = profile.best_streak || 0;
+      $("profBestScore").textContent = profile.best_score ? profile.best_score.toLocaleString("fr-FR") : "—";
+      $("profGames").textContent = profile.games_played || 0;
+      $("renameInput").value = profile.username;
+    } else if (user && !profile) {
+      $("authModalTitle").textContent = "Choisissez votre pseudo";
+    } else {
+      $("authModalTitle").textContent = "Compte Louvreum";
+    }
+  }
+
+  function openAuthModal() {
+    setModalMsg("authMsg", "");
+    setModalMsg("setupMsg", "");
+    setModalMsg("profileMsg", "");
+    renderAuthModalState();
+    $("authModal").classList.remove("hide");
+  }
+
+  function closeAuthModal() {
+    $("authModal").classList.add("hide");
+  }
+
+  async function syncPendingDailyIfAny() {
+    if (isSyncingCloud) return;
+    const cloud = window.LouvreumCloud;
+    if (!cloud || !cloud.getUser() || !cloud.getProfile()) return;
+    isSyncingCloud = true;
+    try {
+      const day = getDayInfo();
+      const pending = store.getJSON(`louvreum:pendingDaily:${day.key}`, null);
+      if (pending && pending.dayKey === day.key) {
+        store.set(`louvreum:pendingDaily:${day.key}`, "");
+        await cloud.submitDailyScore(pending);
+      }
+      cloudTodayRecord = await cloud.getMyDailyScore(day.key);
+      updateAccountUI();
+      if (!$("viewIntro").classList.contains("hide")) {
+        renderIntro();
+      } else if (!$("viewEnd").classList.contains("hide") && mode === "daily") {
+        const lb = await cloud.getDailyLeaderboard(day.key);
+        if (lb) {
+          $("endAuthPrompt").classList.add("hide");
+          const prof = cloud.getProfile();
+          $("endSyncNotice").textContent = `Score synchronisé ! Série : 🔥 ${prof?.current_streak || 1} jour${(prof?.current_streak || 1) > 1 ? "s" : ""}.`;
+          $("endSyncNotice").classList.remove("hide");
+          const refScore = cloudTodayRecord ? cloudTodayRecord.total_score : lastEndTotal;
+          renderDistributionChart($("endDistChart"), $("endDistSummary"), lb.scores, refScore);
+          renderLeaderboardRows($("endLeaderboardList"), lb.top, 8);
+        }
+      }
+    } finally {
+      isSyncingCloud = false;
+    }
   }
 
   function escapeHtml(s) {
@@ -747,6 +1067,133 @@
       if (e.target === $("helpModal")) $("helpModal").classList.add("hide");
     });
 
+    // Leaderboard modal
+    $("btnLeaderboard").addEventListener("click", openLeaderboardModal);
+    $("btnIntroLeaderboard").addEventListener("click", openLeaderboardModal);
+    $("btnEndFullLb").addEventListener("click", openLeaderboardModal);
+    $("btnCloseLb").addEventListener("click", closeLeaderboardModal);
+    $("leaderboardModal").addEventListener("click", (e) => {
+      if (e.target === $("leaderboardModal")) closeLeaderboardModal();
+    });
+
+    // Account modal & forms
+    $("btnAccount").addEventListener("click", openAuthModal);
+    $("btnEndSignIn").addEventListener("click", openAuthModal);
+    $("btnCloseAuth").addEventListener("click", closeAuthModal);
+    $("authModal").addEventListener("click", (e) => {
+      if (e.target === $("authModal")) closeAuthModal();
+    });
+
+    const switchAuthTab = (tab) => {
+      const isMagic = tab === "magic";
+      $("tabMagic").classList.toggle("active", isMagic);
+      $("tabMagic").setAttribute("aria-selected", String(isMagic));
+      $("tabPassword").classList.toggle("active", !isMagic);
+      $("tabPassword").setAttribute("aria-selected", String(!isMagic));
+      $("formMagic").classList.toggle("hide", !isMagic);
+      $("formPassword").classList.toggle("hide", isMagic);
+      setModalMsg("authMsg", "");
+    };
+    $("tabMagic").addEventListener("click", () => switchAuthTab("magic"));
+    $("tabPassword").addEventListener("click", () => switchAuthTab("password"));
+
+    const setPwMode = (isSignup) => {
+      pwSignupMode = isSignup;
+      $("btnPwLoginMode").classList.toggle("active", !isSignup);
+      $("btnPwSignupMode").classList.toggle("active", isSignup);
+      $("pwUsernameWrap").classList.toggle("hide", !isSignup);
+      $("pwUsername").required = isSignup;
+      $("pwPass").autocomplete = isSignup ? "new-password" : "current-password";
+      $("btnSubmitPw").textContent = isSignup ? "Créer mon compte" : "Se connecter";
+      setModalMsg("authMsg", "");
+    };
+    $("btnPwLoginMode").addEventListener("click", () => setPwMode(false));
+    $("btnPwSignupMode").addEventListener("click", () => setPwMode(true));
+
+    $("formMagic").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSendMagic");
+      btn.disabled = true;
+      setModalMsg("authMsg", "");
+      try {
+        await window.LouvreumCloud.sendMagicLink($("magicEmail").value);
+        setModalMsg("authMsg", "Lien envoyé ! Ouvrez votre boîte mail et cliquez sur le lien pour vous connecter.", "ok");
+      } catch (err) {
+        setModalMsg("authMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("formPassword").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSubmitPw");
+      btn.disabled = true;
+      setModalMsg("authMsg", "");
+      try {
+        if (pwSignupMode) {
+          const res = await window.LouvreumCloud.signUpPassword(
+            $("pwEmail").value,
+            $("pwPass").value,
+            $("pwUsername").value
+          );
+          if (res.needsConfirmation) {
+            setModalMsg("authMsg", "Compte créé ! Vérifiez votre boîte mail pour confirmer votre adresse.", "ok");
+          } else {
+            await syncPendingDailyIfAny();
+            closeAuthModal();
+          }
+        } else {
+          await window.LouvreumCloud.signInPassword($("pwEmail").value, $("pwPass").value);
+          await syncPendingDailyIfAny();
+          if (window.LouvreumCloud.getProfile()) closeAuthModal();
+        }
+      } catch (err) {
+        setModalMsg("authMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("formSetupProfile").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSaveSetup");
+      btn.disabled = true;
+      setModalMsg("setupMsg", "");
+      try {
+        await window.LouvreumCloud.saveUsername($("setupUsername").value);
+        await syncPendingDailyIfAny();
+        closeAuthModal();
+      } catch (err) {
+        setModalMsg("setupMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("formRename").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnRename");
+      btn.disabled = true;
+      setModalMsg("profileMsg", "");
+      try {
+        await window.LouvreumCloud.saveUsername($("renameInput").value);
+        setModalMsg("profileMsg", "Pseudo mis à jour !", "ok");
+        updateAccountUI();
+      } catch (err) {
+        setModalMsg("profileMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnSignOut").addEventListener("click", async () => {
+      await window.LouvreumCloud.signOut();
+      cloudTodayRecord = null;
+      closeAuthModal();
+      if (!$("viewIntro").classList.contains("hide")) renderIntro();
+    });
+
     // Handle phone rotation / viewport resize cleanly for Leaflet
     let resizeTimer = null;
     const onResize = () => {
@@ -762,10 +1209,17 @@
       if (e.key === "Escape") {
         closeLightbox();
         $("helpModal").classList.add("hide");
+        closeAuthModal();
+        closeLeaderboardModal();
         return;
       }
       if ($("viewGame").classList.contains("hide")) return;
-      if (!$("lightboxModal").classList.contains("hide") || !$("helpModal").classList.contains("hide")) return;
+      const modalOpen =
+        !$("lightboxModal").classList.contains("hide") ||
+        !$("helpModal").classList.contains("hide") ||
+        !$("authModal").classList.contains("hide") ||
+        !$("leaderboardModal").classList.contains("hide");
+      if (modalOpen) return;
 
       if (e.key === "Enter") {
         if (canGuess && currentGuess) {
@@ -786,6 +1240,33 @@
     });
 
     renderIntro();
+
+    // Initialize Supabase Cloud sync
+    if (window.LouvreumCloud) {
+      window.LouvreumCloud.onChange(async ({ user, profile }) => {
+        updateAccountUI();
+        if (user && !profile) {
+          // If user signed up with pending_username metadata, auto-create their profile seamlessly
+          const pendingName = user.user_metadata?.pending_username;
+          if (pendingName) {
+            try {
+              await window.LouvreumCloud.saveUsername(pendingName);
+              await syncPendingDailyIfAny();
+              return;
+            } catch {
+              // Fallback to asking user to pick an available username
+            }
+          }
+          openAuthModal();
+        } else if (user && profile) {
+          await syncPendingDailyIfAny();
+        } else {
+          cloudTodayRecord = null;
+          if (!$("viewIntro").classList.contains("hide")) renderIntro();
+        }
+      });
+      window.LouvreumCloud.init();
+    }
   }
 
   init();

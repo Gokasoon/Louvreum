@@ -26,6 +26,11 @@
       <div class="topbar-center" id="topbarProgress"></div>
 
       <div class="topbar-actions">
+        <button class="icon-btn" id="btnLeaderboard" type="button" title="Classement du jour" aria-label="Classement du jour">🏆</button>
+        <button class="account-pill" id="btnAccount" type="button" title="Compte et synchronisation">
+          <span class="account-icon" aria-hidden="true">👤</span>
+          <span id="accountBtnLabel">Connexion</span>
+        </button>
         <button class="icon-btn" id="btnHelp" type="button" title="Règles du jeu" aria-label="Règles du jeu">?</button>
         <button class="icon-btn" id="btnTheme" type="button" title="Changer de thème" aria-label="Changer de thème">◐</button>
       </div>
@@ -52,6 +57,7 @@
           <div class="cta-row">
             <button class="btn btn-primary" id="btnPlayDaily" type="button">Jouer le défi du jour</button>
             <button class="btn btn-secondary" id="btnPlayFree" type="button">Partie libre (aléatoire)</button>
+            <button class="btn btn-ghost" id="btnIntroLeaderboard" type="button">🏆 Classement du jour</button>
           </div>
         </div>
 
@@ -201,6 +207,30 @@
           <span class="share-feedback" id="shareFeedback" role="status" aria-live="polite"></span>
         </div>
 
+        <div class="community-box hide" id="endCommunityBox">
+          <div class="sync-banner hide" id="endAuthPrompt">
+            <p><strong>Sauvegardez ce score !</strong> Connectez-vous pour entrer dans le classement du jour et garder votre série sur téléphone et PC.</p>
+            <button class="btn btn-primary btn-sm" id="btnEndSignIn" type="button">Connexion / Créer un compte</button>
+          </div>
+          <p class="sync-notice hide" id="endSyncNotice"></p>
+
+          <div class="dist-section">
+            <div class="dist-head">
+              <h3>Distribution des scores du jour</h3>
+              <span class="muted" id="endDistSummary">Chargement…</span>
+            </div>
+            <div class="dist-chart" id="endDistChart"></div>
+          </div>
+
+          <div class="lb-mini">
+            <div class="dist-head">
+              <h3>Classement du jour</h3>
+              <button class="btn-link" id="btnEndFullLb" type="button">Voir tout le classement →</button>
+            </div>
+            <div class="lb-list" id="endLeaderboardList"></div>
+          </div>
+        </div>
+
         <h3 class="recap-heading">Récapitulatif des 10 œuvres</h3>
         <div class="recap-list" id="recapList"></div>
       </div>
@@ -239,8 +269,135 @@
     </div>
   </div>
 
+  <!-- ========== ACCOUNT MODAL ========== -->
+  <div class="modal-backdrop hide" id="authModal" role="dialog" aria-modal="true" aria-label="Compte Louvreum">
+    <div class="card modal-card">
+      <div class="help-head">
+        <h2 id="authModalTitle">Compte Louvreum</h2>
+        <button class="icon-btn" id="btnCloseAuth" type="button" aria-label="Fermer">✕</button>
+      </div>
+
+      <!-- Signed-out view -->
+      <div id="authSignedOutView">
+        <p class="muted" style="margin:0 0 14px;font-size:14px">
+          Synchronisez vos séries entre téléphone et PC et participez au classement officiel du jour.
+        </p>
+
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" id="tabMagic" type="button" role="tab" aria-selected="true">Lien magique</button>
+          <button class="auth-tab" id="tabPassword" type="button" role="tab" aria-selected="false">Mot de passe</button>
+        </div>
+
+        <form id="formMagic" class="auth-form">
+          <label class="field-lbl" for="magicEmail">Adresse email</label>
+          <input class="field-input" id="magicEmail" type="email" required autocomplete="email" placeholder="vous@exemple.fr">
+          <button class="btn btn-primary btn-wide" id="btnSendMagic" type="submit">Envoyer un lien de connexion</button>
+          <p class="muted" style="margin:0;font-size:12px">Aucun mot de passe requis : cliquez simplement sur le lien reçu par email.</p>
+        </form>
+
+        <form id="formPassword" class="auth-form hide">
+          <div class="pw-mode-row">
+            <button class="pw-mode-btn active" id="btnPwLoginMode" type="button">Se connecter</button>
+            <button class="pw-mode-btn" id="btnPwSignupMode" type="button">Créer un compte</button>
+          </div>
+          <div id="pwUsernameWrap" class="hide">
+            <label class="field-lbl" for="pwUsername">Pseudo (visible au classement)</label>
+            <input class="field-input" id="pwUsername" type="text" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Ex. MonaLisa75">
+          </div>
+          <label class="field-lbl" for="pwEmail">Adresse email</label>
+          <input class="field-input" id="pwEmail" type="email" required autocomplete="email" placeholder="vous@exemple.fr">
+          <label class="field-lbl" for="pwPass">Mot de passe</label>
+          <input class="field-input" id="pwPass" type="password" required minlength="6" autocomplete="current-password" placeholder="6 caractères minimum">
+          <button class="btn btn-primary btn-wide" id="btnSubmitPw" type="submit">Se connecter</button>
+        </form>
+
+        <p class="auth-msg hide" id="authMsg" role="status" aria-live="polite"></p>
+      </div>
+
+      <!-- First-time pseudo setup -->
+      <div id="authSetupProfileView" class="hide">
+        <p class="muted" style="margin:0 0 14px;font-size:14px">
+          Bienvenue ! Choisissez le pseudo qui apparaîtra dans le classement du jour.
+        </p>
+        <form id="formSetupProfile" class="auth-form">
+          <label class="field-lbl" for="setupUsername">Votre pseudo (2 à 24 caractères)</label>
+          <input class="field-input" id="setupUsername" type="text" required minlength="2" maxlength="24" autocomplete="nickname" placeholder="Ex. Champollion">
+          <button class="btn btn-primary btn-wide" id="btnSaveSetup" type="submit">Valider mon pseudo</button>
+        </form>
+        <p class="auth-msg hide" id="setupMsg" role="status" aria-live="polite"></p>
+      </div>
+
+      <!-- Signed-in profile view -->
+      <div id="authProfileView" class="hide">
+        <div class="profile-hero">
+          <div class="profile-avatar" id="profileAvatar">L</div>
+          <div>
+            <div class="profile-name" id="profileName">—</div>
+            <div class="muted" id="profileEmail" style="font-size:12.5px"></div>
+          </div>
+        </div>
+
+        <div class="stats-strip profile-stats">
+          <div class="stat-item">
+            <span class="stat-val" id="profStreak">0</span>
+            <span class="stat-lbl">série en cours</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="profBestStreak">0</span>
+            <span class="stat-lbl">meilleure série</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="profBestScore">—</span>
+            <span class="stat-lbl">record du jour</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="profGames">0</span>
+            <span class="stat-lbl">défis joués</span>
+          </div>
+        </div>
+
+        <form id="formRename" class="rename-row">
+          <input class="field-input" id="renameInput" type="text" required minlength="2" maxlength="24" placeholder="Changer de pseudo">
+          <button class="btn btn-secondary btn-sm" id="btnRename" type="submit">Renommer</button>
+        </form>
+        <p class="auth-msg hide" id="profileMsg" role="status" aria-live="polite"></p>
+
+        <div style="margin-top:16px;text-align:right">
+          <button class="btn btn-ghost btn-sm" id="btnSignOut" type="button">Se déconnecter</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== LEADERBOARD MODAL ========== -->
+  <div class="modal-backdrop hide" id="leaderboardModal" role="dialog" aria-modal="true" aria-label="Classement du jour">
+    <div class="card modal-card lb-modal-card">
+      <div class="help-head">
+        <div>
+          <h2>Classement du jour</h2>
+          <p class="muted" id="lbDateLabel" style="margin:2px 0 0;font-size:13px"></p>
+        </div>
+        <button class="icon-btn" id="btnCloseLb" type="button" aria-label="Fermer">✕</button>
+      </div>
+
+      <div class="dist-section" style="margin-top:6px">
+        <div class="dist-head">
+          <span class="block-label">Distribution des scores</span>
+          <span class="muted" id="lbDistSummary" style="font-size:12.5px">Chargement…</span>
+        </div>
+        <div class="dist-chart" id="lbDistChart"></div>
+      </div>
+
+      <div class="lb-scroll">
+        <div class="lb-list" id="lbList"></div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" crossorigin=""></script>
   <script src="data/artworks.js"></script>
+  <script src="supabase-client.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
