@@ -1363,12 +1363,16 @@
     const cloud = window.LouvreumCloud;
     const user = cloud ? cloud.getUser() : null;
     const profile = cloud ? cloud.getProfile() : null;
+    const isRecovery = cloud ? cloud.isRecoveryMode() : false;
 
+    $("authResetPasswordView").classList.toggle("hide", !(user && isRecovery));
     $("authSignedOutView").classList.toggle("hide", Boolean(user));
-    $("authSetupProfileView").classList.toggle("hide", !(user && !profile));
-    $("authProfileView").classList.toggle("hide", !(user && profile));
+    $("authSetupProfileView").classList.toggle("hide", !(user && !isRecovery && !profile));
+    $("authProfileView").classList.toggle("hide", !(user && !isRecovery && profile));
 
-    if (user && profile) {
+    if (user && isRecovery) {
+      $("authModalTitle").textContent = "Nouveau mot de passe";
+    } else if (user && profile) {
       $("authModalTitle").textContent = "Mon profil";
       $("profileAvatar").textContent = (profile.username || "L").charAt(0).toUpperCase();
       $("profileName").textContent = profile.username;
@@ -1389,7 +1393,12 @@
     setModalMsg("authMsg", "");
     setModalMsg("setupMsg", "");
     setModalMsg("profileMsg", "");
+    setModalMsg("newPwMsg", "");
     $("deleteConfirmBox").classList.add("hide");
+    $("formResetRequest").classList.add("hide");
+    if ($("tabPassword").classList.contains("active")) {
+      $("formPassword").classList.remove("hide");
+    }
     renderAuthModalState();
     $("authModal").classList.remove("hide");
   }
@@ -1610,6 +1619,7 @@
       $("tabPassword").setAttribute("aria-selected", String(!isMagic));
       $("formMagic").classList.toggle("hide", !isMagic);
       $("formPassword").classList.toggle("hide", isMagic);
+      $("formResetRequest").classList.add("hide");
       setModalMsg("authMsg", "");
     };
     $("tabMagic").addEventListener("click", () => switchAuthTab("magic"));
@@ -1620,6 +1630,7 @@
       $("btnPwLoginMode").classList.toggle("active", !isSignup);
       $("btnPwSignupMode").classList.toggle("active", isSignup);
       $("pwUsernameWrap").classList.toggle("hide", !isSignup);
+      $("forgotPwWrap").classList.toggle("hide", isSignup);
       $("pwUsername").required = isSignup;
       $("pwPass").autocomplete = isSignup ? "new-password" : "current-password";
       $("btnSubmitPw").textContent = isSignup ? "Créer mon compte" : "Se connecter";
@@ -1627,6 +1638,64 @@
     };
     $("btnPwLoginMode").addEventListener("click", () => setPwMode(false));
     $("btnPwSignupMode").addEventListener("click", () => setPwMode(true));
+
+    // Forgot password request
+    $("btnForgotPw").addEventListener("click", () => {
+      $("formPassword").classList.add("hide");
+      $("formResetRequest").classList.remove("hide");
+      if ($("pwEmail").value && !$("resetEmail").value) {
+        $("resetEmail").value = $("pwEmail").value;
+      }
+      setModalMsg("authMsg", "");
+    });
+    $("btnBackToLogin").addEventListener("click", () => {
+      $("formResetRequest").classList.add("hide");
+      $("formPassword").classList.remove("hide");
+      setModalMsg("authMsg", "");
+    });
+    $("formResetRequest").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSendReset");
+      btn.disabled = true;
+      setModalMsg("authMsg", "");
+      try {
+        await window.LouvreumCloud.sendPasswordReset($("resetEmail").value);
+        setModalMsg(
+          "authMsg",
+          "Lien envoyé ! Si un compte correspond à cet email, cliquez sur le lien reçu pour choisir un nouveau mot de passe.",
+          "ok"
+        );
+      } catch (err) {
+        setModalMsg("authMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Save new password after clicking recovery email link
+    $("formNewPassword").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const p1 = $("newPwInput").value;
+      const p2 = $("newPwConfirm").value;
+      if (p1 !== p2) {
+        setModalMsg("newPwMsg", "Les deux mots de passe ne correspondent pas.", "err");
+        return;
+      }
+      const btn = $("btnSaveNewPw");
+      btn.disabled = true;
+      setModalMsg("newPwMsg", "");
+      try {
+        await window.LouvreumCloud.updatePassword(p1);
+        $("newPwInput").value = "";
+        $("newPwConfirm").value = "";
+        setModalMsg("profileMsg", "Mot de passe mis à jour avec succès !", "ok");
+        renderAuthModalState();
+      } catch (err) {
+        setModalMsg("newPwMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     $("formMagic").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1832,8 +1901,12 @@
 
     // Initialize Supabase Cloud sync
     if (window.LouvreumCloud) {
-      window.LouvreumCloud.onChange(async ({ user, profile }) => {
+      window.LouvreumCloud.onChange(async ({ user, profile, recoveryMode }) => {
         updateAccountUI();
+        if (user && recoveryMode) {
+          openAuthModal();
+          return;
+        }
         if (user && !profile) {
           // If user signed up with pending_username metadata, auto-create their profile seamlessly
           const pendingName = user.user_metadata?.pending_username;

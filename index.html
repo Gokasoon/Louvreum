@@ -383,8 +383,21 @@
           <input class="field-input" id="pwEmail" type="email" required autocomplete="email" placeholder="vous@exemple.fr">
           <label class="field-lbl" for="pwPass">Mot de passe</label>
           <input class="field-input" id="pwPass" type="password" required minlength="6" autocomplete="current-password" placeholder="6 caractères minimum">
+          <div id="forgotPwWrap" style="text-align:right;margin-top:-4px">
+            <button class="btn-link" id="btnForgotPw" type="button" style="font-size:12.5px">Mot de passe oublié ?</button>
+          </div>
           <button class="btn btn-primary btn-wide" id="btnSubmitPw" type="submit">Se connecter</button>
           <p class="muted" style="margin:0;font-size:12px">Inscription instantanée — aucun email de confirmation à attendre.</p>
+        </form>
+
+        <form id="formResetRequest" class="auth-form hide">
+          <p class="muted" style="margin:0;font-size:13.5px">
+            Indiquez l'adresse email de votre compte pour recevoir un lien de réinitialisation de mot de passe.
+          </p>
+          <label class="field-lbl" for="resetEmail">Adresse email</label>
+          <input class="field-input" id="resetEmail" type="email" required autocomplete="email" placeholder="vous@exemple.fr">
+          <button class="btn btn-primary btn-wide" id="btnSendReset" type="submit">Envoyer le lien de réinitialisation</button>
+          <button class="btn btn-ghost btn-sm" id="btnBackToLogin" type="button">← Retour à la connexion</button>
         </form>
 
         <form id="formMagic" class="auth-form hide">
@@ -399,6 +412,21 @@
           Données hébergées en UE (Paris), zéro pub ni tracking ·
           <button class="btn-link" id="btnOpenPrivacyAuth" type="button" style="font-size:11.5px">En savoir plus (RGPD)</button>
         </p>
+      </div>
+
+      <!-- Password recovery: set new password -->
+      <div id="authResetPasswordView" class="hide">
+        <p class="muted" style="margin:0 0 14px;font-size:14px">
+          Choisissez votre nouveau mot de passe (6 caractères minimum).
+        </p>
+        <form id="formNewPassword" class="auth-form">
+          <label class="field-lbl" for="newPwInput">Nouveau mot de passe</label>
+          <input class="field-input" id="newPwInput" type="password" required minlength="6" autocomplete="new-password" placeholder="6 caractères minimum">
+          <label class="field-lbl" for="newPwConfirm">Confirmer le mot de passe</label>
+          <input class="field-input" id="newPwConfirm" type="password" required minlength="6" autocomplete="new-password" placeholder="Retapez le mot de passe">
+          <button class="btn btn-primary btn-wide" id="btnSaveNewPw" type="submit">Enregistrer mon nouveau mot de passe</button>
+        </form>
+        <p class="auth-msg hide" id="newPwMsg" role="status" aria-live="polite"></p>
       </div>
 
       <!-- First-time pseudo setup -->

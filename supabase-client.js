@@ -13,6 +13,7 @@
     client: null,
     user: null,
     profile: null,
+    recoveryMode: false,
     listeners: new Set(),
   };
 
@@ -24,7 +25,12 @@
   }
 
   function notify() {
-    const snapshot = { user: state.user, profile: state.profile, ready: Boolean(state.client) };
+    const snapshot = {
+      user: state.user,
+      profile: state.profile,
+      recoveryMode: state.recoveryMode,
+      ready: Boolean(state.client),
+    };
     state.listeners.forEach((fn) => {
       try { fn(snapshot); } catch (err) { console.error(err); }
     });
@@ -95,7 +101,12 @@
     }
     notify();
 
-    state.client.auth.onAuthStateChange((_event, session) => {
+    state.client.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        state.recoveryMode = true;
+      } else if (event === "SIGNED_OUT") {
+        state.recoveryMode = false;
+      }
       state.user = session?.user || null;
       if (state.user) {
         // Defer DB fetch outside auth callback to avoid lock contention
@@ -117,6 +128,25 @@
       options: { emailRedirectTo: getRedirectUrl() },
     });
     if (error) throw new Error(friendlyError(error));
+  }
+
+  async function sendPasswordReset(email) {
+    if (!state.client) throw new Error("Service indisponible hors connexion.");
+    const { error } = await state.client.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: getRedirectUrl(),
+    });
+    if (error) throw new Error(friendlyError(error));
+  }
+
+  async function updatePassword(newPassword) {
+    if (!state.client || !state.user) throw new Error("Session expirée. Demandez un nouveau lien.");
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error("Le mot de passe doit contenir au moins 6 caractères.");
+    }
+    const { error } = await state.client.auth.updateUser({ password: newPassword });
+    if (error) throw new Error(friendlyError(error));
+    state.recoveryMode = false;
+    notify();
   }
 
   async function signInPassword(email, password) {
@@ -330,8 +360,12 @@
     onChange,
     getUser: () => state.user,
     getProfile: () => state.profile,
+    isRecoveryMode: () => state.recoveryMode,
+    cancelRecovery: () => { state.recoveryMode = false; notify(); },
     isReady: () => Boolean(state.client),
     sendMagicLink,
+    sendPasswordReset,
+    updatePassword,
     signInPassword,
     signUpPassword,
     signOut,
