@@ -1,5 +1,3 @@
-- comptes + leaderboard
-- toutes les oeuvres du Louvre, possible ? (ttes verifiees ofc)
-- nouveau mode par difficulte ? (facile = oeuvres les plus connues...)
-- replacer les oeuvres dans les galleries du Louvre directement (avec le plan de celui-ci) (check le site des collections du louvre les infos y sont normalement)
-- 
+- continuer d'agrandir la base au-delà de 992 œuvres vérifiées (ex. vers 2 000–3 650 œuvres pour 1 an complet)
+- nouveau mode par difficulté ? (facile = œuvres les plus connues, moyen, expert)
+- replacer les œuvres dans les galeries du Louvre directement (avec le plan des ailes Denon / Sully / Richelieu)

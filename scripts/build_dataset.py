@@ -27,10 +27,10 @@ from collections import Counter, defaultdict
 UA = "LouvreumEducationalApp/1.0"
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 
-# Polite global token-bucket rate limiter (~8 req/sec)
+# Polite global token-bucket rate limiter (~10 req/sec)
 _rate_lock = threading.Lock()
 _next_allowed = 0.0
-MIN_INTERVAL = 0.11  # ~9 req/s max
+MIN_INTERVAL = 0.095  # ~10.5 req/s max
 
 
 def polite_wait():
@@ -99,37 +99,39 @@ def head_ok(url: str, retries: int = 3) -> bool:
 SEED_ARKS = [
     ("cl010062370", "Florence, Italie", 43.77, 11.26),          # La Joconde
     ("cl010277627", "Milos, Grèce", 36.72, 24.43),              # Vénus de Milo
-    ("cl010277568", "Samothrace, Grèce", 40.48, 25.53),         # Victoire de Samothrace
     ("cl010174436", "Babylone, Irak", 32.54, 44.42),            # Code de Hammurabi
-    ("cl010010060", "Saqqarah, Égypte", 29.87, 31.22),          # Le Scribe accroupi
-    ("cl010065747", "Paris, France", 48.86, 2.35),              # La Liberté guidant le peuple
-    ("cl010059198", "Paris, France", 48.86, 2.35),              # Le Radeau de la Méduse
+    ("cl010010060", "Saqqarah, Égypte", 29.87, 31.22),          # Statue égyptienne (Ancien Empire)
+    ("cl010010062", "Tanis, Égypte", 30.98, 31.88),             # Grand Sphinx de Tanis
+    ("cl010170853", "Suse, Iran", 32.19, 48.24),                # Frise des archers
+    ("cl010122557", "Khorsabad, Irak", 36.51, 43.23),           # Relief mural de Khorsabad
+    ("cl010119651", "Girsu (Tello), Irak", 31.56, 46.18),       # Statue de Gudéa
+    ("cl010065747", "Paris, France", 48.86, 2.35),              # Jeanne d'Arc au sacre (Ingres)
+    ("cl010059198", "Paris, France", 48.86, 2.35),              # Officier de chasseurs à cheval (Géricault)
     ("cl010298046", "Cerveteri, Italie", 41.99, 12.10),         # Sarcophage des Époux
-    ("cl010065757", "Venise, Italie", 45.44, 12.33),            # Les Noces de Cana
-    ("cl010091975", "Rome, Italie", 41.90, 12.50),              # Psyché ranimée par le baiser de l'Amour
-    ("cl010091176", "Rome, Italie", 41.90, 12.50),              # Esclave mourant
-    ("cl010102288", "Syrie / Égypte mamelouke", 33.51, 36.29),  # Baptistère de saint Louis
-    ("cl010565011", "Cordoue, Espagne", 37.88, -4.78),          # Pyxide d'al-Mughira
+    ("cl010065757", "Paris, France", 48.86, 2.35),              # La Mort de Sardanapale (Delacroix)
+    ("cl010064918", "Delft, Pays-Bas", 52.01, 4.36),            # La Dentellière (Vermeer)
+    ("cl010064324", "Delft, Pays-Bas", 52.01, 4.36),            # L'Astronome (Vermeer)
+    ("cl010091975", "Rome, Italie", 41.90, 12.50),              # L'Amour et Psyché debout (Canova)
+    ("cl010091176", "Rome, Italie", 41.90, 12.50),              # Zéphyr enlevant Psyché
     ("cl010028871", "Dendérah, Égypte", 26.14, 32.67),          # Zodiaque de Dendéra
     ("cl010065566", "Rome, Italie", 41.90, 12.50),              # La Grande Odalisque
     ("cl010066276", "Lunéville, France", 48.59, 6.50),          # Le Tricheur à l'as de carreau
     ("cl010276879", "Athènes, Grèce", 37.98, 23.73),            # Cavalier Rampin
-    ("cl010116262", "Mari, Syrie", 34.55, 40.89),               # L'Intendant Ebih-Il
 ]
 
 # Sitemaps covering all 8 departments (verified in sitemap index)
-SITEMAP_INDICES = [0, 1, 2, 8, 9, 17, 18, 19, 25]
+SITEMAP_INDICES = [0, 1, 2, 3, 8, 9, 10, 11, 17, 18, 19, 20, 25]
 
-# Department buckets by ARK numeric range: (key, dept_substring, ranges, target)
+# Department buckets by ARK numeric range: (key, dept_substring, ranges, total_target)
 DEPT_CONFIGS = [
-    ("egypte", "Antiquités égyptiennes", [(5000, 36000)], 38),
-    ("orient", "Antiquités orientales", [(119000, 185000), (240000, 249999)], 40),
-    ("grece_rome", "Antiquités grecques", [(250000, 309000)], 42),
-    ("islam", "Arts de l'Islam", [(315000, 335000)], 42),
-    ("byzance", "Byzance", [(100, 4999), (42000, 52999)], 18),
-    ("peintures", "Peintures", [(53000, 68500)], 40),
-    ("sculptures", "Sculptures", [(89000, 96999)], 26),
-    ("objets", "Objets d'art", [(97000, 118500)], 34),
+    ("egypte", "Antiquités égyptiennes", [(5000, 36000), (75000, 88000), (336000, 345000)], 140),
+    ("orient", "Antiquités orientales", [(119000, 185000), (240000, 249999)], 145),
+    ("grece_rome", "Antiquités grecques", [(250000, 309000)], 155),
+    ("islam", "Arts de l'Islam", [(315000, 335000)], 145),
+    ("byzance", "Byzance", [(100, 4999), (42000, 52999)], 65),
+    ("peintures", "Peintures", [(53000, 68500)], 155),
+    ("sculptures", "Sculptures", [(89000, 96999)], 95),
+    ("objets", "Objets d'art", [(97000, 118500)], 125),
 ]
 
 DEPT_SHORT = {
@@ -720,6 +722,15 @@ def clean_materials(raw: str) -> str:
             seen.add(k)
             uniq.append(p)
     out = " · ".join(uniq[:3])
+    out = re.sub(r"\s+([,;.])", r"\1", out)
+    out = re.sub(r"\s*:\s*", " : ", out)
+    out = re.sub(
+        r"^Matériau\s*:\s*([^·]+?)\s*·\s*Matériau/Technique\s*:\s*\1\b",
+        r"Matériau/Technique : \1",
+        out,
+        flags=re.I,
+    )
+    out = re.sub(r"\s{2,}", " ", out).strip(" ·,;")
     if len(out) > 160:
         out = out[:157].rsplit(" ", 1)[0] + "…"
     return out
@@ -838,6 +849,7 @@ def parse_artwork(data, override_loc=None, is_seed=False):
     room = (data.get("room") or "").strip()
     if not room and is_exhibited:
         room = loc.split(",")[0].strip()
+    room = re.sub(r"\bAile\s+Aile\b", "Aile", room)
 
     if sy == ey:
         date_disp = f"{abs(sy)} av. J.-C." if sy < 0 else str(sy)
@@ -908,43 +920,89 @@ def stratified_interleave(artworks):
     return ordered
 
 
+def save_outputs(final_list):
+    os.makedirs(OUT_DIR, exist_ok=True)
+    json_path = os.path.join(OUT_DIR, "artworks.json")
+    js_path = os.path.join(OUT_DIR, "artworks.js")
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(final_list, f, ensure_ascii=False, indent=2)
+    with open(js_path, "w", encoding="utf-8") as f:
+        f.write("// Généré depuis https://collections.louvre.fr/ — NE PAS ÉDITER À LA MAIN\n")
+        f.write("window.LOUVRE_ARTWORKS = ")
+        json.dump(final_list, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(";\n")
+    return json_path, js_path
+
+
 def main():
     t0 = time.time()
-    all_nums = collect_sitemap_arks()
+    json_path = os.path.join(OUT_DIR, "artworks.json")
 
+    # 0. Load already-verified artworks so we expand incrementally without re-fetching
     artworks = []
     seen_ids = set()
     place_counts = Counter()
+    dept_counts = Counter()
 
-    # 1. Fetch curated iconic masterpieces
-    print("\nFetching iconic seed masterpieces...")
+    if os.path.exists(json_path):
+        try:
+            existing = json.load(open(json_path, encoding="utf-8"))
+            for a in existing:
+                if a.get("id") and a["id"] not in seen_ids:
+                    seen_ids.add(a["id"])
+                    a["_verified"] = True
+                    artworks.append(a)
+                    place_counts[a["p"]] += 1
+                    dept_counts[a["dept"]] += 1
+            print(f"Loaded {len(artworks)} already-verified artworks from existing artworks.json.")
+        except Exception as e:
+            print(f"Warning: could not load existing artworks.json: {e}")
+
+    all_nums = collect_sitemap_arks()
+
+    # 1. Fetch any missing iconic seed masterpieces
+    print("\nFetching missing iconic seed masterpieces...")
+    new_items = []
     for ark, pl, lat, lng in SEED_ARKS:
+        if ark in seen_ids:
+            continue
         d = fetch_json(ark)
         aw = parse_artwork(d, override_loc=(pl, lat, lng), is_seed=True)
         if aw and aw["id"] not in seen_ids:
             seen_ids.add(aw["id"])
-            artworks.append(aw)
+            new_items.append(aw)
             place_counts[aw["p"]] += 1
+            dept_counts[aw["dept"]] += 1
         else:
             print(f"  [skip seed] {ark} -> {d.get('title') if d else 'fetch failed'}")
-    print(f"  Loaded {len(artworks)} seed masterpieces.")
+    print(f"  Added {len(new_items)} new seed masterpieces.")
 
-    # 2. Sample across all 8 Louvre departments using verified sitemap ARK IDs
-    rng = random.Random(20261219)
-    for key, dept_sub, ranges, target in DEPT_CONFIGS:
-        cand_nums = [n for n in all_nums if any(lo <= n <= hi for lo, hi in ranges)]
+    # 2. Sample additional artworks across all 8 Louvre departments up to target
+    rng = random.Random(20261220)
+    for key, dept_sub, ranges, total_target in DEPT_CONFIGS:
+        # Count how many we already have in this department
+        cur_dept_count = sum(cnt for dname, cnt in dept_counts.items() if dept_sub.lower() in dname.lower())
+        need = max(0, total_target - cur_dept_count)
+        if need == 0:
+            print(f"\n[{key}] already at {cur_dept_count} >= {total_target}, skipping.")
+            continue
+
+        cand_nums = [
+            n for n in all_nums
+            if any(lo <= n <= hi for lo, hi in ranges) and f"cl010{n:06d}" not in seen_ids
+        ]
         rng.shuffle(cand_nums)
-        max_try = min(len(cand_nums), target * 6)
+        max_try = min(len(cand_nums), max(need * 7, 160))
         cand_arks = [f"cl010{n:06d}" for n in cand_nums[:max_try]]
-        print(f"\nSampling [{key}] (target={target}, pool={len(cand_nums)}, max_try={max_try})...")
+        print(f"\nSampling [{key}] (have={cur_dept_count}, need=+{need}, pool={len(cand_nums)}, max_try={max_try})...")
 
         collected = []
-        batch_size = 16
+        batch_size = 20
         idx = 0
-        while len(collected) < target and idx < len(cand_arks):
+        while len(collected) < need and idx < len(cand_arks):
             batch = cand_arks[idx:idx + batch_size]
             idx += batch_size
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
                 results = list(ex.map(fetch_json, batch))
             for d in results:
                 if not d:
@@ -956,49 +1014,44 @@ def main():
                 aw = parse_artwork(d)
                 if not aw:
                     continue
-                cap = 18 if aw["p"] in ("Paris, France", "Rome, Italie", "Athènes, Grèce", "Thèbes (Louxor), Égypte") else 12
+                cap = 55 if aw["p"] in ("Paris, France", "Rome, Italie", "Athènes, Grèce", "Thèbes (Louxor), Égypte") else 36
                 if place_counts[aw["p"]] >= cap:
                     continue
                 seen_ids.add(aw["id"])
                 collected.append(aw)
                 place_counts[aw["p"]] += 1
-                if len(collected) >= target:
+                dept_counts[aw["dept"]] += 1
+                if len(collected) >= need:
                     break
-        print(f"  [{key}] collected {len(collected)} (scanned {idx})")
-        artworks.extend(collected)
+        print(f"  [{key}] collected +{len(collected)} (scanned {idx}, total={cur_dept_count + len(collected)})")
+        new_items.extend(collected)
 
-    # 3. Politely verify EVERY image URL returns HTTP 200 image/*
-    print(f"\nPolitely verifying {len(artworks)} image URLs...")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-        oks = list(ex.map(lambda a: head_ok(a["img"]), artworks))
-    verified = [a for a, ok in zip(artworks, oks) if ok]
-    print(f"  Verified {len(verified)} / {len(artworks)} images.")
+    # 3. Politely verify EVERY NEW image URL returns HTTP 200 image/*
+    print(f"\nPolitely verifying {len(new_items)} new image URLs...")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+        oks = list(ex.map(lambda a: head_ok(a["img"]), new_items))
+    verified_new = [a for a, ok in zip(new_items, oks) if ok]
+    print(f"  Verified {len(verified_new)} / {len(new_items)} new images.")
 
-    # 4. Stratify so every daily set of 10 has great variety
-    final_list = stratified_interleave(verified)
+    all_verified = artworks + verified_new
+
+    # 4. Stratify so every daily set of 10 has great variety across departments & regions
+    final_list = stratified_interleave(all_verified)
     for a in final_list:
         a.pop("_ex", None)
         a.pop("_seed", None)
+        a.pop("_verified", None)
 
     by_dept = Counter(a["dept"] for a in final_list)
     print("\n=== Dataset Summary ===")
-    print(f"Total verified artworks: {len(final_list)} (in {time.time()-t0:.1f}s)")
+    print(f"Total verified artworks: {len(final_list)} (+{len(verified_new)} new, in {time.time()-t0:.1f}s)")
     for dept, cnt in by_dept.most_common():
-        print(f"  {cnt:3d}  {dept}")
+        print(f"  {cnt:4d}  {dept}")
     print(f"Unique places: {len(set(a['p'] for a in final_list))}")
     print("Top 12 places:", Counter(a["p"] for a in final_list).most_common(12))
 
-    os.makedirs(OUT_DIR, exist_ok=True)
-    json_path = os.path.join(OUT_DIR, "artworks.json")
-    js_path = os.path.join(OUT_DIR, "artworks.js")
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(final_list, f, ensure_ascii=False, indent=2)
-    with open(js_path, "w", encoding="utf-8") as f:
-        f.write("// Généré depuis https://collections.louvre.fr/ — NE PAS ÉDITER À LA MAIN\n")
-        f.write("window.LOUVRE_ARTWORKS = ")
-        json.dump(final_list, f, ensure_ascii=False, separators=(",", ":"))
-        f.write(";\n")
-    print(f"\nSaved {json_path} and {js_path}")
+    jp, jsp = save_outputs(final_list)
+    print(f"\nSaved {jp} and {jsp} ({os.path.getsize(jsp)//1024} KB)")
 
 
 if __name__ == "__main__":
