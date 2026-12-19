@@ -66,6 +66,7 @@
 
   // Game state
   let mode = "daily"; // "daily" | "free" | "visitor" | "curator"
+  let freeDept = null; // null = all departments, or exact w.dept string
   let session = [];
   let roundIdx = 0;
   let results = [];
@@ -88,11 +89,26 @@
   const usesLouvre = (m) => m === "visitor" || m === "curator";
   const usesTime = (m) => m !== "visitor";
 
+  const DEPT_META = {
+    "Antiquités égyptiennes": { short: "Antiquités égyptiennes", icon: "⚱️" },
+    "Antiquités orientales": { short: "Antiquités orientales", icon: "🗿" },
+    "Antiquités grecques, étrusques et romaines": { short: "Grèce, Étrurie & Rome", icon: "🏺" },
+    "Arts de l'Islam": { short: "Arts de l'Islam", icon: "🌙" },
+    "Arts de Byzance et chrétientés en Orient": { short: "Arts de Byzance", icon: "✨" },
+    "Peintures": { short: "Peintures", icon: "🎨" },
+    "Sculptures": { short: "Sculptures", icon: "🪨" },
+    "Objets d'art": { short: "Objets d'art", icon: "👑" },
+  };
+
+  function deptShortName(d) {
+    return (DEPT_META[d] && DEPT_META[d].short) || d;
+  }
+
   function modeDisplayName(m) {
     if (m === "daily") return "Défi du jour";
     if (m === "visitor") return "Mode Visiteur";
     if (m === "curator") return "Mode Conservateur";
-    return "Partie libre";
+    return freeDept ? `100 % ${deptShortName(freeDept)}` : "Partie libre";
   }
 
   /* -------------------- Theme -------------------- */
@@ -178,8 +194,12 @@
     return arr.slice(chunkIdx * ROUNDS_PER_GAME, (chunkIdx + 1) * ROUNDS_PER_GAME);
   }
 
-  function pickFreeSet() {
-    // Stratified random draw so free mode also feels varied across departments
+  function pickFreeSet(dept = null) {
+    if (dept) {
+      const pool = ARTWORKS.filter((w) => w.dept === dept).sort(() => Math.random() - 0.5);
+      return pool.slice(0, ROUNDS_PER_GAME);
+    }
+    // Stratified random draw so all-departments free mode feels varied
     const byDept = new Map();
     for (const w of ARTWORKS) {
       const list = byDept.get(w.dept) || [];
@@ -189,8 +209,8 @@
     const picked = [];
     const usedIds = new Set();
     const depts = [...byDept.keys()].sort(() => Math.random() - 0.5);
-    for (const dept of depts) {
-      const list = byDept.get(dept);
+    for (const d of depts) {
+      const list = byDept.get(d);
       const item = list[Math.floor(Math.random() * list.length)];
       if (item && !usedIds.has(item.id)) {
         usedIds.add(item.id);
@@ -533,12 +553,13 @@
   }
 
   /* -------------------- Game Flow -------------------- */
-  function startGame(selectedMode) {
+  function startGame(selectedMode, dept = null) {
     if (ARTWORKS.length === 0) {
       alert("Aucune œuvre chargée dans data/artworks.js.");
       return;
     }
     mode = selectedMode;
+    freeDept = mode === "free" ? dept : null;
     if (mode === "daily") {
       session = pickDailySet(getDayInfo().dayIndex);
     } else if (mode === "visitor" || mode === "curator") {
@@ -548,7 +569,7 @@
       }
       session = pickPalaceSet();
     } else {
-      session = pickFreeSet();
+      session = pickFreeSet(freeDept);
     }
 
     roundIdx = 0;
@@ -907,6 +928,7 @@
     $("btnPlayAgainFree").textContent =
       mode === "visitor" ? "Rejouer (Mode Visiteur)" :
       mode === "curator" ? "Rejouer (Mode Conservateur)" :
+      (mode === "free" && freeDept) ? `Rejouer (${deptShortName(freeDept)})` :
       "Nouvelle partie libre";
 
     const shareText = buildShareText(total);
@@ -1260,6 +1282,41 @@
     $("lightboxModal").classList.add("hide");
   }
 
+  function openFreeModeModal() {
+    $("freeAllCount").textContent = `${ARTWORKS.length.toLocaleString("fr-FR")} œuvres · mélange des 8 départements`;
+    const grid = $("deptPickerGrid");
+    const counts = new Map();
+    for (const w of ARTWORKS) {
+      counts.set(w.dept, (counts.get(w.dept) || 0) + 1);
+    }
+    const ordered = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    grid.innerHTML = ordered
+      .map(([dept, cnt]) => {
+        const meta = DEPT_META[dept] || { short: dept, icon: "🏛️" };
+        return `
+          <button class="dept-choice" type="button" data-dept="${escapeHtml(dept)}">
+            <span class="dept-icon" aria-hidden="true">${meta.icon}</span>
+            <span class="dept-meta">
+              <span class="dept-choice-name">${escapeHtml(meta.short)}</span>
+              <span class="dept-choice-cnt">${cnt} œuvres vérifiées</span>
+            </span>
+          </button>
+        `;
+      })
+      .join("");
+    grid.querySelectorAll(".dept-choice").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        closeFreeModeModal();
+        startGame("free", btn.dataset.dept);
+      });
+    });
+    $("freeModeModal").classList.remove("hide");
+  }
+
+  function closeFreeModeModal() {
+    $("freeModeModal").classList.add("hide");
+  }
+
   /* -------------------- Event Wiring -------------------- */
   function init() {
     applyTheme(getTheme());
@@ -1273,10 +1330,24 @@
     $("btnEndHome").addEventListener("click", renderIntro);
 
     $("btnPlayDaily").addEventListener("click", () => startGame("daily"));
-    $("btnPlayFree").addEventListener("click", () => startGame("free"));
+    $("btnPlayFree").addEventListener("click", openFreeModeModal);
     $("btnPlayVisitor").addEventListener("click", () => startGame("visitor"));
     $("btnPlayCurator").addEventListener("click", () => startGame("curator"));
-    $("btnPlayAgainFree").addEventListener("click", () => startGame(mode === "daily" ? "free" : mode));
+    $("btnPlayAgainFree").addEventListener("click", () => {
+      if (mode === "free") startGame("free", freeDept);
+      else if (mode === "daily") openFreeModeModal();
+      else startGame(mode);
+    });
+
+    // Free mode / department picker modal
+    $("btnFreeAllDepts").addEventListener("click", () => {
+      closeFreeModeModal();
+      startGame("free", null);
+    });
+    $("btnCloseFreeMode").addEventListener("click", closeFreeModeModal);
+    $("freeModeModal").addEventListener("click", (e) => {
+      if (e.target === $("freeModeModal")) closeFreeModeModal();
+    });
 
     $("tabWorldMap").addEventListener("click", () => setActiveMapTab("world"));
     $("tabLouvreMap").addEventListener("click", () => setActiveMapTab("louvre"));
@@ -1467,6 +1538,7 @@
         $("helpModal").classList.add("hide");
         closeAuthModal();
         closeLeaderboardModal();
+        closeFreeModeModal();
         return;
       }
       if ($("viewGame").classList.contains("hide")) return;
@@ -1474,7 +1546,8 @@
         !$("lightboxModal").classList.contains("hide") ||
         !$("helpModal").classList.contains("hide") ||
         !$("authModal").classList.contains("hide") ||
-        !$("leaderboardModal").classList.contains("hide");
+        !$("leaderboardModal").classList.contains("hide") ||
+        !$("freeModeModal").classList.contains("hide");
       if (modalOpen) return;
 
       if (e.key === "Enter") {

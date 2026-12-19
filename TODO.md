@@ -1,2 +1,1 @@
 - continuer d'agrandir la base au-delà de 1 026 œuvres vérifiées (ex. vers 2 000–3 650 œuvres pour 1 an complet)
-- nouveau mode par difficulté ? (facile = œuvres les plus connues, moyen, expert)

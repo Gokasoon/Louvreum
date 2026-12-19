@@ -56,7 +56,7 @@
           <div id="dailyStatus" class="daily-status"></div>
           <div class="cta-row">
             <button class="btn btn-primary" id="btnPlayDaily" type="button">Jouer le défi du jour</button>
-            <button class="btn btn-secondary" id="btnPlayFree" type="button">Partie libre (aléatoire)</button>
+            <button class="btn btn-secondary" id="btnPlayFree" type="button">Partie libre (thèmes)</button>
             <button class="btn btn-ghost" id="btnIntroLeaderboard" type="button">🏆 Classement du jour</button>
           </div>
         </div>
@@ -287,6 +287,31 @@
     <div class="lightbox-body">
       <img id="lightboxImg" alt="Vue agrandie de l'œuvre" referrerpolicy="no-referrer">
       <p class="lightbox-mat" id="lightboxMat"></p>
+    </div>
+  </div>
+
+  <!-- ========== FREE MODE / DEPARTMENT PICKER MODAL ========== -->
+  <div class="modal-backdrop hide" id="freeModeModal" role="dialog" aria-modal="true" aria-label="Choisir un thème de partie libre">
+    <div class="card modal-card lb-modal-card">
+      <div class="help-head">
+        <div>
+          <h2>Partie libre — Choisir une collection</h2>
+          <p class="muted" style="margin:2px 0 0;font-size:13px">Jouez sur tout le musée ou explorez un département précis (10 œuvres).</p>
+        </div>
+        <button class="icon-btn" id="btnCloseFreeMode" type="button" aria-label="Fermer">✕</button>
+      </div>
+
+      <button class="dept-all-btn" id="btnFreeAllDepts" type="button">
+        <span class="dept-icon" aria-hidden="true">🎲</span>
+        <span class="dept-meta">
+          <strong>Toute la collection (aléatoire)</strong>
+          <span class="muted" id="freeAllCount">Mélange équilibré des 8 départements</span>
+        </span>
+        <span class="dept-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <div class="block-label" style="margin:14px 0 8px">Ou 100 % un département du Louvre</div>
+      <div class="dept-picker-grid" id="deptPickerGrid"></div>
     </div>
   </div>
 
