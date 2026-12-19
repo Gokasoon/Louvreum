@@ -315,6 +315,65 @@ a:hover { text-decoration: underline; }
   color: var(--fg);
 }
 
+/* Palace modes on intro */
+.palace-modes-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px 18px;
+  margin-bottom: 22px;
+  text-align: left;
+}
+.palace-modes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.palace-pill {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.mode-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.08s ease, box-shadow 0.15s;
+}
+.mode-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px rgba(34, 27, 21, 0.08);
+}
+.mode-card:active { transform: scale(0.99); }
+.mode-card-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+.mode-icon { font-size: 17px; line-height: 1; }
+.mode-card-desc {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
 .stats-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -595,6 +654,320 @@ a:hover { text-decoration: underline; }
   font-size: 16px;
 }
 
+/* Mode Conservateur 2-tab map switcher */
+.map-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.map-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.map-mode-tab.active {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10);
+}
+.tab-check {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.tab-check.done {
+  color: var(--ok);
+}
+
+/* ===== Interactive Louvre Palace SVG Floorplan (Mockup A) ===== */
+.louvre-map-wrap {
+  width: 100%;
+}
+.louvre-plan-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.louvre-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.floor-bar {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.floor-btn {
+  position: relative;
+  padding: 8px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.floor-btn:hover { border-color: var(--accent); color: var(--fg); }
+.floor-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.floor-btn.has-guess::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9c331c;
+  border: 1.5px solid #fff;
+}
+.floor-btn.has-target::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1f7a43;
+  border: 1.5px solid #fff;
+}
+
+.reperes-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.reperes-btn:hover { color: var(--fg); border-color: var(--accent); }
+.reperes-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.reperes-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.reperes-btn.active .reperes-dot { opacity: 1; }
+
+.floor-context-bar {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  line-height: 1.35;
+}
+
+.louvre-svg-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.louvre-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  touch-action: manipulation;
+  color: var(--fg);
+}
+
+/* Mockup A — Light mode (Pierre de Paris) */
+.lp-ground { fill: #e9e0cf; }
+.lp-seine { fill: #b7d1e1; }
+.lp-hatch-bg { fill: #cfc3b0; }
+.lp-hatch-line { stroke: #786957; stroke-opacity: 0.34; }
+.lp-closed-shape {
+  fill: url(#lpHatchClosed);
+  stroke: #9a8b76;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  cursor: not-allowed;
+}
+.lp-closed-group { cursor: not-allowed; }
+.lp-hall-box {
+  fill: #d9cebc;
+  stroke: #9a8b76;
+  stroke-dasharray: 3 3;
+}
+
+.lp-sector {
+  fill: #fffdf7;
+  stroke: #6d5943;
+  stroke-width: 1.5;
+  cursor: pointer;
+  transition: fill 0.14s ease, stroke 0.14s ease, stroke-width 0.14s ease;
+}
+.lp-sector:hover:not(.is-locked):not(.is-selected):not(.is-target) {
+  fill: #faebd7;
+  stroke: #9c331c;
+}
+.lp-sector.is-selected {
+  fill: #f5d3c6;
+  stroke: #9c331c;
+  stroke-width: 2.5;
+}
+.lp-sector.is-target {
+  fill: #cdebd8;
+  stroke: #1f7a43;
+  stroke-width: 2.6;
+}
+.lp-sector.is-locked { cursor: default; }
+
+.lp-pyr-shape {
+  fill: rgba(156, 51, 28, 0.16);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+.lp-pyr-line { stroke: var(--accent); stroke-opacity: 0.55; stroke-width: 1; }
+.lp-wing-lbl {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  fill: #463727;
+  pointer-events: none;
+}
+.lp-room-num {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  fill: #463727;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.lp-sub-lbl {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  fill: #7a6956;
+  pointer-events: none;
+}
+.lp-river-lbl {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  fill: #4e7590;
+  pointer-events: none;
+}
+.lp-closed-lbl {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  fill: #7a6956;
+  pointer-events: none;
+}
+
+/* Mockup A — Dark mode */
+[data-theme="dark"] .lp-ground { fill: #191512; }
+[data-theme="dark"] .lp-seine { fill: #172b39; }
+[data-theme="dark"] .lp-hatch-bg { fill: #201b17; }
+[data-theme="dark"] .lp-hatch-line { stroke: #6a5d4f; stroke-opacity: 0.36; }
+[data-theme="dark"] .lp-closed-shape { stroke: #473d33; }
+[data-theme="dark"] .lp-hall-box { fill: #231e19; stroke: #4b4036; }
+[data-theme="dark"] .lp-sector { fill: #332a22; stroke: #9b8871; }
+[data-theme="dark"] .lp-sector:hover:not(.is-locked):not(.is-selected):not(.is-target) {
+  fill: #45372b;
+  stroke: var(--accent);
+}
+[data-theme="dark"] .lp-sector.is-selected { fill: #5e2c1e; stroke: #e07b47; }
+[data-theme="dark"] .lp-sector.is-target { fill: #1e4b31; stroke: #46b974; }
+[data-theme="dark"] .lp-wing-lbl { fill: #e6dac8; }
+[data-theme="dark"] .lp-room-num { fill: #efe4d3; }
+[data-theme="dark"] .lp-sub-lbl { fill: #9c8e7b; }
+[data-theme="dark"] .lp-river-lbl { fill: #6994b2; }
+[data-theme="dark"] .lp-closed-lbl { fill: #9c8e7b; }
+
+/* Legend & Closed-area toast */
+.louvre-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.louvre-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.lp-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lp-swatch-open, .lp-swatch-closed {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.lp-swatch-open {
+  background: #fffdf7;
+  border: 1.5px solid #6d5943;
+}
+.lp-swatch-closed {
+  background: repeating-linear-gradient(45deg, #cfc3b0, #cfc3b0 3px, #78695770 3px, #78695770 5px);
+  border: 1px dashed #9a8b76;
+}
+[data-theme="dark"] .lp-swatch-open {
+  background: #332a22;
+  border-color: #9b8871;
+}
+[data-theme="dark"] .lp-swatch-closed {
+  background: repeating-linear-gradient(45deg, #201b17, #201b17 3px, #6a5d4f70 3px, #6a5d4f70 5px);
+  border-color: #473d33;
+}
+.lp-closed-toast {
+  color: var(--warn);
+  font-weight: 600;
+}
+
 /* Leaflet custom pin styles */
 .pin-guess {
   width: 18px;
@@ -762,6 +1135,8 @@ a:hover { text-decoration: underline; }
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
+.score-pills.pills-2 { grid-template-columns: repeat(2, 1fr); }
+.score-pills.pills-4 { grid-template-columns: repeat(4, 1fr); }
 
 .score-pill {
   background: var(--surface-2);
@@ -1329,6 +1704,14 @@ a:hover { text-decoration: underline; }
   .intro-card, .end-card { padding: 22px 16px; }
   .intro-lead { font-size: 14.5px; margin-bottom: 18px; }
   .daily-box { padding: 16px 14px; }
+  .palace-modes-box { padding: 14px 12px; }
+  .mode-cards-grid { grid-template-columns: 1fr; }
+  .louvre-top-row { flex-wrap: wrap; }
+  .floor-bar { width: 100%; }
+  .floor-btn { font-size: 11.5px; padding: 9px 3px; }
+  .reperes-btn { width: 100%; justify-content: center; padding: 7px 10px; }
+  .floor-context-bar { font-size: 11.5px; }
+  .map-mode-tab { font-size: 12px; padding: 8px 6px; }
   .stats-strip { grid-template-columns: repeat(2, 1fr); gap: 14px; }
 
   .cta-row {
@@ -1407,11 +1790,13 @@ a:hover { text-decoration: underline; }
   }
   .etk { font-size: 10px; }
 
-  /* Keep 3 compact score pills side-by-side on phones */
+  /* Keep 3 compact score pills side-by-side on phones; 2x2 for 4 pills */
   .score-pills {
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
   }
+  .score-pills.pills-2 { grid-template-columns: repeat(2, 1fr); }
+  .score-pills.pills-4 { grid-template-columns: repeat(2, 1fr); }
   .score-pill {
     padding: 8px 5px;
   }

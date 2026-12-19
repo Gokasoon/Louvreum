@@ -61,6 +61,29 @@
           </div>
         </div>
 
+        <div class="palace-modes-box">
+          <div class="palace-modes-head">
+            <span class="daily-pill palace-pill">Dans le Palais du Louvre</span>
+            <span class="muted" id="palacePoolLabel" style="font-size:12.5px">Œuvres exposées · Richelieu, Sully, Denon</span>
+          </div>
+          <div class="mode-cards-grid">
+            <button class="mode-card" id="btnPlayVisitor" type="button">
+              <div class="mode-card-top">
+                <span class="mode-icon" aria-hidden="true">🏛️</span>
+                <strong>Mode Visiteur</strong>
+              </div>
+              <span class="mode-card-desc">Plan du Louvre seul : retrouvez l'aile, l'étage et la salle de 10 œuvres exposées.</span>
+            </button>
+            <button class="mode-card" id="btnPlayCurator" type="button">
+              <div class="mode-card-top">
+                <span class="mode-icon" aria-hidden="true">🎓</span>
+                <strong>Mode Conservateur</strong>
+              </div>
+              <span class="mode-card-desc">Triple défi : Carte du monde + Plan du Louvre + Époque de création.</span>
+            </button>
+          </div>
+        </div>
+
         <div class="stats-strip" id="statsStrip">
           <div class="stat-item">
             <span class="stat-val" id="statCollection">—</span>
@@ -126,34 +149,50 @@
         <!-- Right: Interactive Map + Actions + Result -->
         <div class="play-col">
           <div class="card map-card">
+            <div class="map-mode-tabs hide" id="mapModeTabs" role="tablist">
+              <button class="map-mode-tab active" id="tabWorldMap" type="button" role="tab" aria-selected="true">
+                🗺️ Carte du monde <span class="tab-check" id="tabWorldBadge">○</span>
+              </button>
+              <button class="map-mode-tab" id="tabLouvreMap" type="button" role="tab" aria-selected="false">
+                🏛️ Plan du Louvre <span class="tab-check" id="tabLouvreBadge">○</span>
+              </button>
+            </div>
+
             <div class="panel-header">
-              <span class="block-label">Où cette œuvre a-t-elle été créée ?</span>
+              <span class="block-label" id="mapPromptLabel">Où cette œuvre a-t-elle été créée ?</span>
               <span class="hint-text" id="mapHint">Cliquez sur la carte pour poser votre repère</span>
             </div>
-            <div class="map-wrap">
+
+            <div class="map-wrap" id="worldMapWrap">
               <div id="map"></div>
               <div class="map-controls-tr">
                 <button class="map-ctrl-btn" id="btnMapStyle" type="button" title="Passer en carte relief sans noms">Relief</button>
                 <button class="map-ctrl-btn map-reset-btn" id="btnResetMap" type="button" title="Recentrer la carte">⌖</button>
               </div>
             </div>
+
+            <div class="louvre-map-wrap hide" id="louvreMapWrap">
+              <div id="louvreMap"></div>
+            </div>
           </div>
 
           <div class="card time-card">
-            <div class="panel-header">
-              <span class="block-label">À quelle époque ? (au siècle près)</span>
-              <strong class="era-display" id="eraDisplay">—</strong>
-            </div>
-
-            <div class="slider-row">
-              <button class="step-btn" id="btnEraMinus" type="button" title="Siècle précédent" aria-label="Siècle précédent">−</button>
-              <div class="slider-wrap">
-                <input id="eraSlider" type="range" min="0" max="54" step="1" value="35" aria-label="Choix du siècle">
-                <div class="era-marker hide" id="eraTargetMarker" title="Siècle réel"></div>
+            <div id="timelineControls">
+              <div class="panel-header">
+                <span class="block-label">À quelle époque ? (au siècle près)</span>
+                <strong class="era-display" id="eraDisplay">—</strong>
               </div>
-              <button class="step-btn" id="btnEraPlus" type="button" title="Siècle suivant" aria-label="Siècle suivant">+</button>
+
+              <div class="slider-row">
+                <button class="step-btn" id="btnEraMinus" type="button" title="Siècle précédent" aria-label="Siècle précédent">−</button>
+                <div class="slider-wrap">
+                  <input id="eraSlider" type="range" min="0" max="54" step="1" value="35" aria-label="Choix du siècle">
+                  <div class="era-marker hide" id="eraTargetMarker" title="Siècle réel"></div>
+                </div>
+                <button class="step-btn" id="btnEraPlus" type="button" title="Siècle suivant" aria-label="Siècle suivant">+</button>
+              </div>
+              <div class="era-ticks" id="eraTicks"></div>
             </div>
-            <div class="era-ticks" id="eraTicks"></div>
 
             <div class="action-bar">
               <button class="btn btn-primary btn-wide" id="btnValidate" type="button" disabled>
@@ -165,13 +204,18 @@
             </div>
 
             <div class="result-banner hide" id="resultBanner">
-              <div class="score-pills">
-                <div class="score-pill">
-                  <span class="score-pill-lbl">Lieu</span>
+              <div class="score-pills" id="scorePillsGrid">
+                <div class="score-pill" id="pillGeo">
+                  <span class="score-pill-lbl">Monde</span>
                   <strong id="resGeoDist">—</strong>
                   <span class="score-pill-pts" id="resGeoPts"></span>
                 </div>
-                <div class="score-pill">
+                <div class="score-pill hide" id="pillLouvre">
+                  <span class="score-pill-lbl">Louvre</span>
+                  <strong id="resLouvreDist">—</strong>
+                  <span class="score-pill-pts" id="resLouvrePts"></span>
+                </div>
+                <div class="score-pill" id="pillTime">
                   <span class="score-pill-lbl">Époque</span>
                   <strong id="resTimeDiff">—</strong>
                   <span class="score-pill-pts" id="resTimePts"></span>
@@ -397,6 +441,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" crossorigin=""></script>
   <script src="data/artworks.js"></script>
+  <script src="louvre-map.js"></script>
   <script src="supabase-client.js"></script>
   <script src="app.js"></script>
 </body>

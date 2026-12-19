@@ -6,6 +6,18 @@
   "use strict";
 
   const ARTWORKS = Array.isArray(window.LOUVRE_ARTWORKS) ? window.LOUVRE_ARTWORKS : [];
+  const PALACE_ARTWORKS = (() => {
+    if (!window.LouvrePlan) return [];
+    const list = [];
+    for (const w of ARTWORKS) {
+      const parsed = window.LouvrePlan.parseLouvreRoom(w.rm);
+      if (parsed) {
+        w._room = parsed;
+        list.push(w);
+      }
+    }
+    return list;
+  })();
   const ROUNDS_PER_GAME = 10;
   const SLIDER_MAX = 54; // 0 = XXXVe s. av. J.-C. ... 34 = Ier s. av. J.-C., 35 = Ier s., 53 = XIXe s., 54 = XXe s.
   const DEFAULT_VIEW = { center: [35, 22], zoom: 2.5 };
@@ -53,21 +65,35 @@
   };
 
   // Game state
-  let mode = "daily"; // "daily" | "free"
+  let mode = "daily"; // "daily" | "free" | "visitor" | "curator"
   let session = [];
   let roundIdx = 0;
   let results = [];
   let canGuess = false;
-  let currentGuess = null; // { lat, lng }
+  let currentGuess = null;       // { lat, lng }
+  let currentLouvreGuess = null; // { wing, floor, x, y }
+  let activeMapTab = "world";    // "world" | "louvre" (for curator mode)
   let currentImgUrl = "";
 
-  // Leaflet state
+  // Leaflet & Louvre plan state
   let map = null;
   let tileLayer = null;
   let mapStyle = store.get("louvreum:mapStyle") === "physical" ? "physical" : "minimal";
   let guessMarker = null;
   let targetMarker = null;
   let linkLine = null;
+  let louvreMapWidget = null;
+
+  const usesWorld = (m) => m !== "visitor";
+  const usesLouvre = (m) => m === "visitor" || m === "curator";
+  const usesTime = (m) => m !== "visitor";
+
+  function modeDisplayName(m) {
+    if (m === "daily") return "Défi du jour";
+    if (m === "visitor") return "Mode Visiteur";
+    if (m === "curator") return "Mode Conservateur";
+    return "Partie libre";
+  }
 
   /* -------------------- Theme -------------------- */
   function getTheme() {
@@ -179,6 +205,34 @@
     return picked.sort(() => Math.random() - 0.5);
   }
 
+  function pickPalaceSet() {
+    // Stratified draw across Richelieu, Sully & Denon so every round tours all 3 wings
+    const byWing = { Richelieu: [], Sully: [], Denon: [] };
+    for (const w of PALACE_ARTWORKS) {
+      if (byWing[w._room.wing]) byWing[w._room.wing].push(w);
+    }
+    Object.values(byWing).forEach((arr) => arr.sort(() => Math.random() - 0.5));
+    const wingKeys = ["Richelieu", "Sully", "Denon"].sort(() => Math.random() - 0.5);
+    const picked = [];
+    const usedIds = new Set();
+    let wi = 0;
+    while (picked.length < ROUNDS_PER_GAME) {
+      let added = false;
+      for (let k = 0; k < wingKeys.length && picked.length < ROUNDS_PER_GAME; k++) {
+        const key = wingKeys[(wi + k) % wingKeys.length];
+        const candidate = byWing[key].pop();
+        if (candidate && !usedIds.has(candidate.id)) {
+          usedIds.add(candidate.id);
+          picked.push(candidate);
+          added = true;
+        }
+      }
+      wi++;
+      if (!added) break;
+    }
+    return picked.sort(() => Math.random() - 0.5);
+  }
+
   /* -------------------- Centuries & Scoring -------------------- */
   function toRoman(n) {
     const map = [[10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
@@ -235,14 +289,14 @@
     return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
   }
 
-  function calcGeoScore(distKm) {
-    if (distKm <= 50) return 2500;
-    return Math.round(2500 * Math.exp(-(distKm - 50) / 1400));
+  function calcGeoScore(distKm, maxPts = 2500) {
+    if (distKm <= 50) return maxPts;
+    return Math.round(maxPts * Math.exp(-(distKm - 50) / 1400));
   }
 
-  function calcTimeScore(centDiff) {
-    if (centDiff === 0) return 2500;
-    return Math.round(2500 * Math.exp(-centDiff / 3.2));
+  function calcTimeScore(centDiff, maxPts = 2500) {
+    if (centDiff === 0) return maxPts;
+    return Math.round(maxPts * Math.exp(-centDiff / 3.2));
   }
 
   function scoreTier(pts, maxPts) {
@@ -294,9 +348,83 @@
       let lng = ((e.latlng.lng + 180) % 360 + 360) % 360 - 180;
       currentGuess = { lat, lng };
       placeGuessPin(lat, lng);
-      $("btnValidate").disabled = false;
-      $("mapHint").textContent = "Repère posé — cliquez ailleurs pour ajuster";
+      updateMapHintsAndValidate();
     });
+  }
+
+  function ensureLouvreMap() {
+    if (louvreMapWidget || !window.LouvrePlan) return;
+    louvreMapWidget = window.LouvrePlan.createLouvreMap($("louvreMap"), (g) => {
+      if (!canGuess) return;
+      currentLouvreGuess = g;
+      updateMapHintsAndValidate();
+    });
+  }
+
+  function setActiveMapTab(tab) {
+    activeMapTab = tab;
+    const isWorld = tab === "world";
+    $("tabWorldMap").classList.toggle("active", isWorld);
+    $("tabWorldMap").setAttribute("aria-selected", String(isWorld));
+    $("tabLouvreMap").classList.toggle("active", !isWorld);
+    $("tabLouvreMap").setAttribute("aria-selected", String(!isWorld));
+    $("worldMapWrap").classList.toggle("hide", !isWorld);
+    $("louvreMapWrap").classList.toggle("hide", isWorld);
+    if (isWorld && map) {
+      setTimeout(() => map.invalidateSize(), 40);
+    }
+    updateMapHintsAndValidate();
+  }
+
+  function updateMapHintsAndValidate() {
+    const wBadge = $("tabWorldBadge");
+    const lBadge = $("tabLouvreBadge");
+    if (wBadge) {
+      wBadge.textContent = currentGuess ? "✓" : "○";
+      wBadge.classList.toggle("done", Boolean(currentGuess));
+    }
+    if (lBadge) {
+      lBadge.textContent = currentLouvreGuess ? "✓" : "○";
+      lBadge.classList.toggle("done", Boolean(currentLouvreGuess));
+    }
+
+    const showingLouvre = mode === "visitor" || (mode === "curator" && activeMapTab === "louvre");
+    if (canGuess) {
+      if (showingLouvre) {
+        $("mapPromptLabel").textContent = "Où cette œuvre est-elle exposée au Louvre ?";
+        $("mapHint").textContent = currentLouvreGuess
+          ? `Secteur sélectionné · Aile ${currentLouvreGuess.wing} (${window.LouvrePlan.floorLabel(currentLouvreGuess.floor)})`
+          : "Choisissez un étage puis cliquez sur un secteur clair";
+      } else {
+        $("mapPromptLabel").textContent = "Où cette œuvre a-t-elle été créée ?";
+        $("mapHint").textContent = currentGuess
+          ? "Repère posé — cliquez ailleurs pour ajuster"
+          : "Cliquez sur la carte pour poser votre repère";
+      }
+
+      let ready = false;
+      let btnLabel = "Valider ma réponse";
+      if (mode === "visitor") {
+        ready = Boolean(currentLouvreGuess);
+      } else if (mode === "curator") {
+        ready = Boolean(currentGuess && currentLouvreGuess);
+        if (currentGuess && !currentLouvreGuess) btnLabel = "Placez aussi votre repère sur le Plan du Louvre";
+        else if (!currentGuess && currentLouvreGuess) btnLabel = "Placez aussi votre repère sur la Carte du monde";
+      } else {
+        ready = Boolean(currentGuess);
+      }
+      $("btnValidate").disabled = !ready;
+      $("btnValidate").textContent = btnLabel;
+    } else if (results[roundIdx]) {
+      const w = results[roundIdx].work;
+      if (showingLouvre && w._room) {
+        $("mapPromptLabel").textContent = "Emplacement réel au Louvre";
+        $("mapHint").textContent = w._room.label;
+      } else {
+        $("mapPromptLabel").textContent = "Lieu de création réel";
+        $("mapHint").textContent = w.p;
+      }
+    }
   }
 
   function makePinIcon(className, size) {
@@ -377,6 +505,9 @@
     $("dailyDateLabel").textContent = day.label;
     $("statCollection").textContent = ARTWORKS.length.toLocaleString("fr-FR");
     $("statDepts").textContent = new Set(ARTWORKS.map((w) => w.dept)).size;
+    if ($("palacePoolLabel")) {
+      $("palacePoolLabel").textContent = `${PALACE_ARTWORKS.length} œuvres exposées · Richelieu, Sully, Denon`;
+    }
 
     const displayStreak = profile ? profile.current_streak : (localStats.streak || 0);
     const displayBest = profile ? Math.max(profile.best_score || 0, localStats.best || 0) : (localStats.best || 0);
@@ -408,12 +539,39 @@
       return;
     }
     mode = selectedMode;
-    session = mode === "daily" ? pickDailySet(getDayInfo().dayIndex) : pickFreeSet();
+    if (mode === "daily") {
+      session = pickDailySet(getDayInfo().dayIndex);
+    } else if (mode === "visitor" || mode === "curator") {
+      if (PALACE_ARTWORKS.length < ROUNDS_PER_GAME) {
+        alert("Pas assez d'œuvres exposées avec salle renseignée.");
+        return;
+      }
+      session = pickPalaceSet();
+    } else {
+      session = pickFreeSet();
+    }
+
     roundIdx = 0;
     results = [];
     showView("game");
-    ensureMap();
-    buildEraTicks();
+
+    // Configure visible widgets for this mode
+    $("mapModeTabs").classList.toggle("hide", mode !== "curator");
+    $("timelineControls").classList.toggle("hide", !usesTime(mode));
+
+    if (usesWorld(mode)) ensureMap();
+    if (usesLouvre(mode)) ensureLouvreMap();
+    if (usesTime(mode)) buildEraTicks();
+
+    // Configure score pills layout
+    const pillsGrid = $("scorePillsGrid");
+    pillsGrid.classList.remove("pills-2", "pills-4");
+    if (mode === "visitor") pillsGrid.classList.add("pills-2");
+    if (mode === "curator") pillsGrid.classList.add("pills-4");
+    $("pillGeo").classList.toggle("hide", !usesWorld(mode));
+    $("pillLouvre").classList.toggle("hide", !usesLouvre(mode));
+    $("pillTime").classList.toggle("hide", !usesTime(mode));
+
     renderRoundDots();
     loadRound();
   }
@@ -435,7 +593,7 @@
 
   function updateTopbarProgress() {
     const sum = results.reduce((acc, r) => acc + r.total, 0);
-    const label = mode === "daily" ? "Défi du jour" : "Partie libre";
+    const label = modeDisplayName(mode);
     $("topbarProgress").innerHTML =
       `<span class="hide-xs">${label} · </span><strong>${roundIdx + 1}/${session.length}</strong> · ${sum.toLocaleString("fr-FR")} pts`;
   }
@@ -479,32 +637,49 @@
     const w = session[roundIdx];
     canGuess = true;
     currentGuess = null;
+    currentLouvreGuess = null;
 
-    clearMapLayers();
-    if (map) setTimeout(() => map.invalidateSize(), 50);
+    if (usesWorld(mode)) {
+      clearMapLayers();
+    }
+    if (usesLouvre(mode) && louvreMapWidget) {
+      louvreMapWidget.reset();
+    }
+
+    if (mode === "visitor") {
+      $("worldMapWrap").classList.add("hide");
+      $("louvreMapWrap").classList.remove("hide");
+      activeMapTab = "louvre";
+    } else if (mode === "curator") {
+      setActiveMapTab("world");
+    } else {
+      $("worldMapWrap").classList.remove("hide");
+      $("louvreMapWrap").classList.add("hide");
+      activeMapTab = "world";
+      if (map) setTimeout(() => map.invalidateSize(), 50);
+    }
 
     // Artwork & materials
     loadArtworkImage(w.img, roundIdx);
     $("materialsText").textContent = w.mat || "Non précisé";
     $("cartelBlock").classList.add("hide");
 
-    // Map hint
-    $("mapHint").textContent = "Cliquez sur la carte pour poser votre repère";
-
     // Timeline reset (around year 1 / 1st c. CE)
-    const slider = $("eraSlider");
-    slider.disabled = false;
-    slider.value = 35;
-    $("btnEraMinus").disabled = false;
-    $("btnEraPlus").disabled = false;
-    $("eraTargetMarker").classList.add("hide");
-    updateEraLabel();
+    if (usesTime(mode)) {
+      const slider = $("eraSlider");
+      slider.disabled = false;
+      slider.value = 35;
+      $("btnEraMinus").disabled = false;
+      $("btnEraPlus").disabled = false;
+      $("eraTargetMarker").classList.add("hide");
+      updateEraLabel();
+    }
 
     // Buttons & result banner
-    $("btnValidate").disabled = true;
     $("btnValidate").classList.remove("hide");
     $("btnNext").classList.add("hide");
     $("resultBanner").classList.add("hide");
+    updateMapHintsAndValidate();
 
     renderRoundDots();
     updateTopbarProgress();
@@ -512,42 +687,71 @@
   }
 
   function validateGuess() {
-    if (!canGuess || !currentGuess) return;
+    if (!canGuess) return;
+    if (usesWorld(mode) && !currentGuess) return;
+    if (usesLouvre(mode) && !currentLouvreGuess) return;
     canGuess = false;
 
     const w = session[roundIdx];
-    const guessCent = Number($("eraSlider").value);
-    const trueCent = centuryOfYear(w.y);
-    const centDiff = Math.abs(guessCent - trueCent);
-    const distKm = haversineKm(currentGuess.lat, currentGuess.lng, w.lat, w.lng);
+    const maxGeo = mode === "curator" ? 2000 : (usesWorld(mode) ? 2500 : 0);
+    const maxLouvre = mode === "visitor" ? 5000 : (mode === "curator" ? 1500 : 0);
+    const maxTime = mode === "curator" ? 1500 : (usesTime(mode) ? 2500 : 0);
 
-    const geoPts = calcGeoScore(distKm);
-    const timePts = calcTimeScore(centDiff);
-    const total = geoPts + timePts;
+    let distKm = 0;
+    let geoPts = 0;
+    if (usesWorld(mode)) {
+      distKm = haversineKm(currentGuess.lat, currentGuess.lng, w.lat, w.lng);
+      geoPts = calcGeoScore(distKm, maxGeo);
+    }
+
+    let louvreRes = { pts: 0, distM: 0, floorDiff: 0, sameWing: false };
+    if (usesLouvre(mode) && w._room) {
+      louvreRes = window.LouvrePlan.calcLouvreScore(currentLouvreGuess, w._room, maxLouvre);
+    }
+
+    let guessCent = 35;
+    let trueCent = centuryOfYear(w.y);
+    let centDiff = 0;
+    let timePts = 0;
+    if (usesTime(mode)) {
+      guessCent = Number($("eraSlider").value);
+      centDiff = Math.abs(guessCent - trueCent);
+      timePts = calcTimeScore(centDiff, maxTime);
+    }
+
+    const total = geoPts + louvreRes.pts + timePts;
 
     results.push({
       work: w,
-      guess: { ...currentGuess },
+      guess: currentGuess ? { ...currentGuess } : null,
+      louvreGuess: currentLouvreGuess ? { ...currentLouvreGuess } : null,
+      louvreRes,
       guessCent,
       trueCent,
       distKm,
       centDiff,
       geoPts,
+      louvrePts: louvreRes.pts,
       timePts,
+      maxGeo,
+      maxLouvre,
+      maxTime,
       total,
     });
 
-    // Lock timeline & display green target marker
-    $("eraSlider").disabled = true;
-    $("btnEraMinus").disabled = true;
-    $("btnEraPlus").disabled = true;
-    const marker = $("eraTargetMarker");
-    marker.style.left = `${(trueCent / SLIDER_MAX) * 100}%`;
-    marker.title = `Époque réelle : ${formatCentury(trueCent, true)}`;
-    marker.classList.remove("hide");
+    // Reveal timeline
+    if (usesTime(mode)) {
+      $("eraSlider").disabled = true;
+      $("btnEraMinus").disabled = true;
+      $("btnEraPlus").disabled = true;
+      const marker = $("eraTargetMarker");
+      marker.style.left = `${(trueCent / SLIDER_MAX) * 100}%`;
+      marker.title = `Époque réelle : ${formatCentury(trueCent, true)}`;
+      marker.classList.remove("hide");
+    }
 
-    // Reveal on Leaflet map
-    if (map) {
+    // Reveal World map
+    if (usesWorld(mode) && map) {
       targetMarker = L.marker([w.lat, w.lng], {
         icon: makePinIcon("pin-target", 20),
         zIndexOffset: 300,
@@ -567,7 +771,13 @@
       ]);
       map.fitBounds(bounds, { padding: [52, 52], maxZoom: 6, animate: true });
     }
-    $("mapHint").textContent = `Lieu réel : ${w.p}`;
+
+    // Reveal Louvre floorplan
+    if (usesLouvre(mode) && louvreMapWidget && w._room) {
+      louvreMapWidget.reveal(w._room);
+    }
+
+    updateMapHintsAndValidate();
 
     // Reveal Louvre Cartel
     $("cartelDept").textContent = w.dept;
@@ -582,14 +792,36 @@
     $("cartelBlock").classList.remove("hide");
 
     // Score feedback
-    $("resGeoDist").textContent = distKm < 10 ? "< 10 km" : `${Math.round(distKm).toLocaleString("fr-FR")} km`;
-    $("resGeoPts").textContent = `+${geoPts.toLocaleString("fr-FR")} pts`;
-    $("resTimeDiff").textContent =
-      centDiff === 0 ? "Siècle exact !" : `${centDiff} siècle${centDiff > 1 ? "s" : ""}`;
-    $("resTimePts").textContent = `+${timePts.toLocaleString("fr-FR")} pts`;
+    if (usesWorld(mode)) {
+      $("resGeoDist").textContent = distKm < 10 ? "< 10 km" : `${Math.round(distKm).toLocaleString("fr-FR")} km`;
+      $("resGeoPts").textContent = `+${geoPts.toLocaleString("fr-FR")} pts`;
+    }
+    if (usesLouvre(mode) && w._room) {
+      if (louvreRes.exactZone) {
+        $("resLouvreDist").textContent = "Secteur exact !";
+      } else {
+        const fTxt = louvreRes.floorDiff === 0 ? "bon niveau" : `${louvreRes.floorDiff} ét. d'écart`;
+        $("resLouvreDist").textContent = `${louvreRes.sameWing ? w._room.wing : louvreRes.distM + " m"} · ${fTxt}`;
+      }
+      $("resLouvrePts").textContent = `+${louvreRes.pts.toLocaleString("fr-FR")} pts`;
+    }
+    if (usesTime(mode)) {
+      $("resTimeDiff").textContent =
+        centDiff === 0 ? "Siècle exact !" : `${centDiff} siècle${centDiff > 1 ? "s" : ""}`;
+      $("resTimePts").textContent = `+${timePts.toLocaleString("fr-FR")} pts`;
+    }
     $("resRoundTotal").textContent = total.toLocaleString("fr-FR");
-    $("resCompare").textContent =
-      `Votre époque : ${formatCentury(guessCent)} · Réponse : ${formatCentury(trueCent, true)}`;
+
+    if (mode === "visitor" && w._room) {
+      $("resCompare").textContent =
+        `Votre repère : Aile ${currentLouvreGuess.wing}, Niv. ${currentLouvreGuess.floor} · Réponse : ${w._room.label} (${louvreRes.distM} m)`;
+    } else if (mode === "curator" && w._room) {
+      $("resCompare").textContent =
+        `Louvre : ${w._room.label} · Époque : ${formatCentury(trueCent, true)} (basculez les onglets ci-dessus pour voir les deux plans)`;
+    } else {
+      $("resCompare").textContent =
+        `Votre époque : ${formatCentury(guessCent)} · Réponse : ${formatCentury(trueCent, true)}`;
+    }
     $("resultBanner").classList.remove("hide");
 
     // Swap buttons
@@ -616,10 +848,19 @@
     const header =
       mode === "daily"
         ? `🏛️ Louvreum — ${day.shortDate}`
-        : `🏛️ Louvreum — Partie libre`;
-    const geoRow = results.map((r) => scoreTier(r.geoPts, 2500).emoji).join("");
-    const timeRow = results.map((r) => scoreTier(r.timePts, 2500).emoji).join("");
-    return `${header}\nScore : ${total.toLocaleString("fr-FR")} / 50 000\n🗺️ ${geoRow}\n⏳ ${timeRow}\nhttps://louvreum.netlify.app/`;
+        : `🏛️ Louvreum — ${modeDisplayName(mode)}`;
+    const lines = [header, `Score : ${total.toLocaleString("fr-FR")} / 50 000`];
+    if (usesWorld(mode)) {
+      lines.push(`🗺️ ${results.map((r) => scoreTier(r.geoPts, r.maxGeo || 2500).emoji).join("")}`);
+    }
+    if (usesLouvre(mode)) {
+      lines.push(`🏛️ ${results.map((r) => scoreTier(r.louvrePts, r.maxLouvre || 5000).emoji).join("")}`);
+    }
+    if (usesTime(mode)) {
+      lines.push(`⏳ ${results.map((r) => scoreTier(r.timePts, r.maxTime || 2500).emoji).join("")}`);
+    }
+    lines.push("https://louvreum.netlify.app/");
+    return lines.join("\n");
   }
 
   async function finishGame() {
@@ -660,9 +901,13 @@
     }
     store.setJSON("louvreum:stats", stats);
 
-    $("endModeLabel").textContent = mode === "daily" ? `Défi du ${day.label}` : "Partie libre terminée";
+    $("endModeLabel").textContent = mode === "daily" ? `Défi du ${day.label}` : `${modeDisplayName(mode)} terminé`;
     $("endRank").textContent = rankTitle(total);
     $("endTotal").textContent = total.toLocaleString("fr-FR");
+    $("btnPlayAgainFree").textContent =
+      mode === "visitor" ? "Rejouer (Mode Visiteur)" :
+      mode === "curator" ? "Rejouer (Mode Conservateur)" :
+      "Nouvelle partie libre";
 
     const shareText = buildShareText(total);
     $("shareGrid").textContent = shareText;
@@ -684,12 +929,18 @@
       const w = r.work;
       const item = document.createElement("div");
       item.className = "recap-item";
+      let gapLine = `Écart : ${Math.round(r.distKm).toLocaleString("fr-FR")} km · ${r.centDiff === 0 ? "siècle exact" : r.centDiff + " siècle" + (r.centDiff > 1 ? "s" : "")}`;
+      if (mode === "visitor" && w._room) {
+        gapLine = `${w._room.label} · Écart : ${r.louvreRes.distM} m (${r.louvreRes.floorDiff === 0 ? "bon niveau" : r.louvreRes.floorDiff + " ét. d'écart"})`;
+      } else if (mode === "curator" && w._room) {
+        gapLine = `${Math.round(r.distKm).toLocaleString("fr-FR")} km · ${w._room.label} · ${r.centDiff === 0 ? "siècle exact" : r.centDiff + " s."}`;
+      }
       item.innerHTML = `
         <img class="recap-thumb" src="${w.img}" alt="" loading="lazy" referrerpolicy="no-referrer">
         <div class="recap-info">
           <div class="recap-title">${idx + 1}. <a href="${w.url}" target="_blank" rel="noopener">${escapeHtml(w.t)}</a></div>
           <div class="recap-sub">${escapeHtml(w.dept)} · ${escapeHtml(w.p)} · ${escapeHtml(w.d)}</div>
-          <div class="recap-sub">Écart : ${Math.round(r.distKm).toLocaleString("fr-FR")} km · ${r.centDiff === 0 ? "siècle exact" : r.centDiff + " siècle" + (r.centDiff > 1 ? "s" : "")}</div>
+          <div class="recap-sub">${escapeHtml(gapLine)}</div>
         </div>
         <div class="recap-score">
           <strong>${r.total.toLocaleString("fr-FR")}</strong>
@@ -1023,7 +1274,12 @@
 
     $("btnPlayDaily").addEventListener("click", () => startGame("daily"));
     $("btnPlayFree").addEventListener("click", () => startGame("free"));
-    $("btnPlayAgainFree").addEventListener("click", () => startGame("free"));
+    $("btnPlayVisitor").addEventListener("click", () => startGame("visitor"));
+    $("btnPlayCurator").addEventListener("click", () => startGame("curator"));
+    $("btnPlayAgainFree").addEventListener("click", () => startGame(mode === "daily" ? "free" : mode));
+
+    $("tabWorldMap").addEventListener("click", () => setActiveMapTab("world"));
+    $("tabLouvreMap").addEventListener("click", () => setActiveMapTab("louvre"));
 
     $("btnValidate").addEventListener("click", validateGuess);
     $("btnNext").addEventListener("click", nextRound);
@@ -1222,14 +1478,18 @@
       if (modalOpen) return;
 
       if (e.key === "Enter") {
-        if (canGuess && currentGuess) {
+        const readyToSubmit =
+          canGuess &&
+          (!usesWorld(mode) || Boolean(currentGuess)) &&
+          (!usesLouvre(mode) || Boolean(currentLouvreGuess));
+        if (readyToSubmit) {
           e.preventDefault();
           validateGuess();
         } else if (!canGuess && !$("btnNext").classList.contains("hide")) {
           e.preventDefault();
           nextRound();
         }
-      } else if (canGuess && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      } else if (canGuess && usesTime(mode) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         if (document.activeElement !== slider) {
           e.preventDefault();
           const delta = e.key === "ArrowLeft" ? -1 : 1;
