@@ -1711,15 +1711,16 @@ a:hover { text-decoration: underline; }
   .game-grid {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 12px;
   }
   .left-col, .play-col {
     display: contents;
   }
-  .artwork-card { order: 1; }
-  .map-card     { order: 2; }
-  .time-card    { order: 3; }
-  .cartel-card  { order: 4; }
+  .artwork-card { order: 1; width: 100%; }
+  .map-card     { order: 2; width: 100%; }
+  .time-card    { order: 3; width: 100%; }
+  .cartel-card  { order: 4; width: 100%; }
 
   .img-stage {
     height: clamp(240px, 42vh, 360px);
@@ -1733,27 +1734,36 @@ a:hover { text-decoration: underline; }
   .hide-xs { display: none; }
 
   .topbar-inner {
-    padding: 8px 12px;
+    padding: 8px 10px;
     gap: 6px;
+    flex-wrap: wrap;
   }
-  .brand-mark { font-size: 16px; }
+  .brand-mark { font-size: 15px; }
   .brand-name {
-    font-size: 18px;
-    letter-spacing: 0.07em;
+    font-size: 17px;
+    letter-spacing: 0.05em;
   }
   .topbar-center {
-    font-size: 12.5px;
-    white-space: nowrap;
+    order: 3;
+    flex: 1 0 100%;
+    font-size: 12px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+  .topbar-center:empty {
+    display: none;
   }
   .icon-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
   }
   .account-pill {
-    height: 34px;
-    padding: 0 9px;
+    height: 32px;
+    padding: 0 8px;
     font-size: 12px;
-    max-width: 112px;
+    max-width: 96px;
+    gap: 4px;
   }
   .topbar-actions { gap: 5px; }
 
@@ -1906,9 +1916,20 @@ a:hover { text-decoration: underline; }
   .help-list { font-size: 13.5px; }
 }
 
+@media (max-width: 400px) {
+  .account-pill:not(.signed-in) #accountBtnLabel {
+    display: none;
+  }
+  .account-pill:not(.signed-in) {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
 @media (max-width: 350px) {
   .score-pills { grid-template-columns: 1fr; }
-  .brand-name { font-size: 16px; }
+  .brand-name { font-size: 15.5px; }
 }
 
 /* Landscape phones: keep artwork & map comfortable */

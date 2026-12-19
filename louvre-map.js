@@ -48,15 +48,15 @@
     "1": {
       shortDesc: "Grande Galerie complète · Salle des États · Galerie d'Apollon · Galeries autour des cours Richelieu",
       closed: [
-        { d: "M 102 48 H 158 V 92 H 102 Z", msg: "Puits de lumière de la Cour Puget (exposé au niveau 0)" },
-        { d: "M 218 48 H 276 V 92 H 218 Z", msg: "Puits de lumière de la Cour Marly (exposé au niveau 0)" },
-        { d: "M 334 48 H 390 V 92 H 334 Z", msg: "Puits de lumière de la Cour Khorsabad (exposé au niveau 0)" },
+        { d: "M 108 56 H 152 V 84 H 108 Z", msg: "Puits de lumière de la Cour Puget (exposé au niveau 0)" },
+        { d: "M 224 56 H 270 V 84 H 224 Z", msg: "Puits de lumière de la Cour Marly (exposé au niveau 0)" },
+        { d: "M 340 56 H 384 V 84 H 340 Z", msg: "Puits de lumière de la Cour Khorsabad (exposé au niveau 0)" },
         { d: "M 256 204 H 338 V 236 H 256 Z", msg: "Cour Visconti en contrebas (accessible au niveau -1)" },
       ],
       zones: [
-        { id: "r1-w", wing: "Richelieu", name: "Richelieu · Ouest", rooms: "540–564", d: "M 66 28 H 184 V 112 H 66 Z M 102 48 V 92 H 158 V 48 Z", cx: 125, cy: 38 },
-        { id: "r1-c", wing: "Richelieu", name: "Richelieu · Centre", rooms: "518–539", d: "M 186 28 H 308 V 112 H 186 Z M 218 48 V 92 H 276 V 48 Z", cx: 247, cy: 38 },
-        { id: "r1-e", wing: "Richelieu", name: "Richelieu · Est", rooms: "500–517", d: "M 310 28 H 424 V 112 H 310 Z M 334 48 V 92 H 390 V 48 Z", cx: 367, cy: 38 },
+        { id: "r1-w", wing: "Richelieu", name: "Richelieu · Ouest", rooms: "540–564", d: "M 66 28 H 184 V 112 H 66 Z M 108 56 V 84 H 152 V 56 Z", cx: 125, cy: 42 },
+        { id: "r1-c", wing: "Richelieu", name: "Richelieu · Centre", rooms: "518–539", d: "M 186 28 H 308 V 112 H 186 Z M 224 56 V 84 H 270 V 56 Z", cx: 247, cy: 42 },
+        { id: "r1-e", wing: "Richelieu", name: "Richelieu · Est", rooms: "500–517", d: "M 310 28 H 424 V 112 H 310 Z M 340 56 V 84 H 384 V 56 Z", cx: 367, cy: 42 },
         { id: "s1-n", wing: "Sully", name: "Sully · Nord", rooms: "600–615", d: "M 426 28 H 602 V 74 H 426 Z", cx: 514, cy: 51 },
         { id: "s1-e", wing: "Sully", name: "Sully · Est", rooms: "616–632", d: "M 556 76 H 602 V 220 H 556 Z", cx: 579, cy: 148 },
         { id: "s1-s", wing: "Sully", name: "Sully · Sud", rooms: "633–648", d: "M 426 222 H 602 V 268 H 426 Z", cx: 514, cy: 245 },
@@ -70,15 +70,15 @@
     "2": {
       shortDesc: "Sous verrières Richelieu & Sully uniquement · L'Aile Denon n'a pas de niveau 2",
       closed: [
-        { d: "M 102 48 H 158 V 92 H 102 Z", msg: "Cour Puget (verrière non cliquable)" },
-        { d: "M 218 48 H 276 V 92 H 218 Z", msg: "Cour Marly (verrière non cliquable)" },
-        { d: "M 334 48 H 390 V 92 H 334 Z", msg: "Cour Khorsabad (verrière non cliquable)" },
+        { d: "M 108 56 H 152 V 84 H 108 Z", msg: "Cour Puget (verrière non cliquable)" },
+        { d: "M 224 56 H 270 V 84 H 224 Z", msg: "Cour Marly (verrière non cliquable)" },
+        { d: "M 340 56 H 384 V 84 H 340 Z", msg: "Cour Khorsabad (verrière non cliquable)" },
         { d: "M 184 196 H 424 V 268 H 32 V 224 H 184 Z", msg: "L'Aile Denon n'a pas de niveau 2 — choisissez Richelieu ou Sully" },
       ],
       zones: [
-        { id: "r2-w", wing: "Richelieu", name: "Richelieu · Ouest (Niv. 2)", rooms: "845–864", d: "M 66 28 H 184 V 112 H 66 Z M 102 48 V 92 H 158 V 48 Z", cx: 125, cy: 38 },
-        { id: "r2-c", wing: "Richelieu", name: "Richelieu · Centre (Niv. 2)", rooms: "825–844", d: "M 186 28 H 308 V 112 H 186 Z M 218 48 V 92 H 276 V 48 Z", cx: 247, cy: 38 },
-        { id: "r2-e", wing: "Richelieu", name: "Richelieu · Est (Niv. 2)", rooms: "800–824", d: "M 310 28 H 424 V 112 H 310 Z M 334 48 V 92 H 390 V 48 Z", cx: 367, cy: 38 },
+        { id: "r2-w", wing: "Richelieu", name: "Richelieu · Ouest (Niv. 2)", rooms: "845–864", d: "M 66 28 H 184 V 112 H 66 Z M 108 56 V 84 H 152 V 56 Z", cx: 125, cy: 42 },
+        { id: "r2-c", wing: "Richelieu", name: "Richelieu · Centre (Niv. 2)", rooms: "825–844", d: "M 186 28 H 308 V 112 H 186 Z M 224 56 V 84 H 270 V 56 Z", cx: 247, cy: 42 },
+        { id: "r2-e", wing: "Richelieu", name: "Richelieu · Est (Niv. 2)", rooms: "800–824", d: "M 310 28 H 424 V 112 H 310 Z M 340 56 V 84 H 384 V 56 Z", cx: 367, cy: 42 },
         { id: "s2-n", wing: "Sully", name: "Sully · Nord (Niv. 2)", rooms: "900–912", d: "M 426 28 H 602 V 74 H 426 Z", cx: 514, cy: 51 },
         { id: "s2-e", wing: "Sully", name: "Sully · Est (Niv. 2)", rooms: "913–924", d: "M 556 76 H 602 V 220 H 556 Z", cx: 579, cy: 148 },
         { id: "s2-s", wing: "Sully", name: "Sully · Sud (Niv. 2)", rooms: "925–935", d: "M 426 222 H 602 V 268 H 426 Z", cx: 514, cy: 245 },

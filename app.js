@@ -806,7 +806,10 @@
     $("cartelArtist").textContent = w.a || "";
     $("cartelArtist").classList.toggle("hide", !w.a);
     $("cartelOrigin").textContent = `${w.p} · ${w.d}`;
-    $("cartelRoom").textContent = w.rm ? `Exposé au Louvre : ${w.rm}` : "";
+    const isPalaceRoom = /^Salle\s+\d+/i.test(w.rm || "");
+    $("cartelRoom").textContent = w.rm
+      ? (isPalaceRoom ? `Exposé au Louvre : ${w.rm}` : `En dépôt : ${w.rm}`)
+      : "";
     $("cartelRoom").classList.toggle("hide", !w.rm);
     $("cartelCredit").textContent = w.cr || "© Musée du Louvre";
     $("cartelLink").href = w.url;
