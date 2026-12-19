@@ -368,18 +368,11 @@
         </p>
 
         <div class="auth-tabs" role="tablist">
-          <button class="auth-tab active" id="tabMagic" type="button" role="tab" aria-selected="true">Lien magique</button>
-          <button class="auth-tab" id="tabPassword" type="button" role="tab" aria-selected="false">Mot de passe</button>
+          <button class="auth-tab active" id="tabPassword" type="button" role="tab" aria-selected="true">Mot de passe</button>
+          <button class="auth-tab" id="tabMagic" type="button" role="tab" aria-selected="false">Lien magique</button>
         </div>
 
-        <form id="formMagic" class="auth-form">
-          <label class="field-lbl" for="magicEmail">Adresse email</label>
-          <input class="field-input" id="magicEmail" type="email" required autocomplete="email" placeholder="vous@exemple.fr">
-          <button class="btn btn-primary btn-wide" id="btnSendMagic" type="submit">Envoyer un lien de connexion</button>
-          <p class="muted" style="margin:0;font-size:12px">Aucun mot de passe requis : cliquez simplement sur le lien reçu par email.</p>
-        </form>
-
-        <form id="formPassword" class="auth-form hide">
+        <form id="formPassword" class="auth-form">
           <div class="pw-mode-row">
             <button class="pw-mode-btn active" id="btnPwLoginMode" type="button">Se connecter</button>
             <button class="pw-mode-btn" id="btnPwSignupMode" type="button">Créer un compte</button>
@@ -393,6 +386,14 @@
           <label class="field-lbl" for="pwPass">Mot de passe</label>
           <input class="field-input" id="pwPass" type="password" required minlength="6" autocomplete="current-password" placeholder="6 caractères minimum">
           <button class="btn btn-primary btn-wide" id="btnSubmitPw" type="submit">Se connecter</button>
+          <p class="muted" style="margin:0;font-size:12px">Inscription instantanée — aucun email de confirmation à attendre.</p>
+        </form>
+
+        <form id="formMagic" class="auth-form hide">
+          <label class="field-lbl" for="magicEmail">Adresse email</label>
+          <input class="field-input" id="magicEmail" type="email" required autocomplete="email" placeholder="vous@exemple.fr">
+          <button class="btn btn-primary btn-wide" id="btnSendMagic" type="submit">Envoyer un lien de connexion</button>
+          <p class="muted" style="margin:0;font-size:12px">Connexion sans mot de passe par lien email (limité à quelques envois/heure).</p>
         </form>
 
         <p class="auth-msg hide" id="authMsg" role="status" aria-live="polite"></p>

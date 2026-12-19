@@ -49,7 +49,7 @@
       return "Le mot de passe doit contenir au moins 6 caractères.";
     }
     if (msg.includes("rate limit") || msg.includes("over_email_send_rate_limit")) {
-      return "Trop d'envois d'emails récents. Patientez une minute avant de réessayer.";
+      return "Trop d'envois d'emails récents — utilisez l'onglet Mot de passe pour vous connecter immédiatement.";
     }
     if (msg.includes("profiles_username_length")) {
       return "Le pseudo doit contenir entre 2 et 24 caractères.";
