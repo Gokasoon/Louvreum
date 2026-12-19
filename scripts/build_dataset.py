@@ -616,9 +616,9 @@ def pick_best_image(images):
     if not images:
         return None
     bad_types = (
-        "dos", "verso", "revers", "arriere", "détail", "detail",
-        "inscription", "radiographie", "infrarouge", "ultraviolet",
-        "in situ", "signature", "marque",
+        "dos", "verso", "revers", "arriere", "dessous", "socle", "base",
+        "détail", "detail", "inscription", "radiographie", "infrarouge",
+        "ultraviolet", "in situ", "signature", "marque",
     )
     good_types = ("face", "recto", "avant", "vue d'ensemble", "ensemble", "trois quarts")
 

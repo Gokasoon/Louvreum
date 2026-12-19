@@ -6,6 +6,7 @@
   "use strict";
 
   const ARTWORKS = Array.isArray(window.LOUVRE_ARTWORKS) ? window.LOUVRE_ARTWORKS : [];
+  const ARTWORK_BY_ID = new Map(ARTWORKS.map((w) => [w.id, w]));
   const PALACE_ARTWORKS = (() => {
     if (!window.LouvrePlan) return [];
     const list = [];
@@ -535,6 +536,14 @@
     $("statBest").textContent = displayBest ? displayBest.toLocaleString("fr-FR") : "—";
 
     const officialToday = cloudTodayRecord && cloudTodayRecord.day_key === day.key ? cloudTodayRecord : null;
+    const inProgress = store.getJSON(`louvreum:inProgress:${day.key}`, null);
+    const hasInProgress = Boolean(
+      !officialToday && !localToday && inProgress && inProgress.dayKey === day.key &&
+      Array.isArray(inProgress.rounds) && inProgress.rounds.length > 0 && inProgress.rounds.length < ROUNDS_PER_GAME
+    );
+    const reviewable = officialToday || (localToday && Array.isArray(localToday.rounds) && localToday.rounds.length > 0 ? localToday : null);
+    $("btnReviewDaily").classList.toggle("hide", !reviewable);
+
     if (officialToday) {
       $("dailyStatus").innerHTML =
         `Défi du jour enregistré : <strong>${officialToday.total_score.toLocaleString("fr-FR")} / 50 000 pts</strong> (synchronisé sur votre compte).`;
@@ -543,6 +552,10 @@
       $("dailyStatus").innerHTML =
         `Vous avez déjà terminé le défi du jour avec <strong>${localToday.total.toLocaleString("fr-FR")} / 50 000 pts</strong>.`;
       $("btnPlayDaily").textContent = "Rejouer le défi du jour";
+    } else if (hasInProgress) {
+      $("dailyStatus").innerHTML =
+        `Défi du jour en cours : <strong>${inProgress.rounds.length} / ${ROUNDS_PER_GAME} œuvres</strong> déjà jouées.`;
+      $("btnPlayDaily").textContent = `Reprendre le défi du jour (${inProgress.rounds.length + 1}/10)`;
     } else {
       $("dailyStatus").textContent = "10 œuvres identiques pour tous les joueurs aujourd'hui.";
       $("btnPlayDaily").textContent = "Jouer le défi du jour";
@@ -574,6 +587,43 @@
 
     roundIdx = 0;
     results = [];
+
+    // Resume an in-progress Daily challenge if the player reloaded or switched apps mid-game
+    if (mode === "daily") {
+      const day = getDayInfo();
+      const saved = store.getJSON(`louvreum:inProgress:${day.key}`, null);
+      if (saved && saved.dayKey === day.key && Array.isArray(saved.rounds) && saved.rounds.length > 0 && saved.rounds.length < session.length) {
+        const restored = [];
+        let ok = true;
+        for (let k = 0; k < saved.rounds.length; k++) {
+          const sr = saved.rounds[k];
+          const expectedWork = session[k];
+          if (!expectedWork || sr.id !== expectedWork.id) { ok = false; break; }
+          restored.push({
+            work: expectedWork,
+            guess: null,
+            louvreGuess: null,
+            louvreRes: { pts: 0, distM: 0, floorDiff: 0, sameWing: false },
+            guessCent: 35,
+            trueCent: centuryOfYear(expectedWork.y),
+            distKm: sr.d || 0,
+            centDiff: sr.e || 0,
+            geoPts: sr.g || 0,
+            louvrePts: 0,
+            timePts: sr.t || 0,
+            maxGeo: 2500,
+            maxLouvre: 0,
+            maxTime: 2500,
+            total: sr.s || 0,
+          });
+        }
+        if (ok && restored.length > 0) {
+          results = restored;
+          roundIdx = restored.length;
+        }
+      }
+    }
+
     showView("game");
 
     // Configure visible widgets for this mode
@@ -680,8 +730,13 @@
       if (map) setTimeout(() => map.invalidateSize(), 50);
     }
 
-    // Artwork & materials
+    // Artwork & materials + quietly preload next round's image for 0ms transitions
     loadArtworkImage(w.img, roundIdx);
+    if (roundIdx + 1 < session.length) {
+      const pre = new Image();
+      pre.referrerPolicy = "no-referrer";
+      pre.src = session[roundIdx + 1].img;
+    }
     $("materialsText").textContent = w.mat || "Non précisé";
     $("cartelBlock").classList.add("hide");
 
@@ -856,6 +911,22 @@
 
     renderRoundDots();
     updateTopbarProgress();
+
+    // Auto-save in-progress Daily challenge so refreshing or switching apps on mobile never loses progress
+    if (mode === "daily" && results.length < session.length) {
+      const day = getDayInfo();
+      store.setJSON(`louvreum:inProgress:${day.key}`, {
+        dayKey: day.key,
+        rounds: results.map((r) => ({
+          id: r.work.id,
+          d: Math.round(r.distKm),
+          e: r.centDiff,
+          g: r.geoPts,
+          t: r.timePts,
+          s: r.total,
+        })),
+      });
+    }
   }
 
   function nextRound() {
@@ -914,7 +985,8 @@
         stats.streak = 1;
       }
       stats.lastDayIdx = day.dayIndex;
-      store.setJSON(`louvreum:daily:${day.key}`, { total, date: day.key });
+      store.set(`louvreum:inProgress:${day.key}`, "");
+      store.setJSON(`louvreum:daily:${day.key}`, { total, date: day.key, rounds: compactRounds });
       store.setJSON(`louvreum:pendingDaily:${day.key}`, {
         dayKey: day.key,
         totalScore: total,
@@ -984,6 +1056,99 @@
     if (mode === "daily" && window.LouvreumCloud && window.LouvreumCloud.isReady()) {
       commBox.classList.remove("hide");
       await syncEndScreenCommunity(day.key, total, totalGeo, totalTime, compactRounds);
+    } else {
+      commBox.classList.add("hide");
+    }
+  }
+
+  async function openDailyReview() {
+    const day = getDayInfo();
+    const official = cloudTodayRecord && cloudTodayRecord.day_key === day.key ? cloudTodayRecord : null;
+    const localToday = store.getJSON(`louvreum:daily:${day.key}`, null);
+    const source = official || localToday;
+    if (!source) return;
+
+    const savedRounds = Array.isArray(source.rounds) ? source.rounds : [];
+    const total = typeof source.total_score === "number" ? source.total_score : (source.total || 0);
+    mode = "daily";
+    lastEndTotal = total;
+
+    // Reconstruct results from synced rounds so phone & PC show identical full recaps
+    results = savedRounds
+      .map((sr) => {
+        const w = ARTWORK_BY_ID.get(sr.id);
+        if (!w) return null;
+        return {
+          work: w,
+          distKm: sr.d || 0,
+          centDiff: sr.e || 0,
+          geoPts: sr.g || 0,
+          louvrePts: 0,
+          timePts: sr.t || 0,
+          maxGeo: 2500,
+          maxLouvre: 0,
+          maxTime: 2500,
+          total: sr.s || 0,
+        };
+      })
+      .filter(Boolean);
+
+    $("endModeLabel").textContent = `Défi du ${day.label} (bilan enregistré)`;
+    $("endRank").textContent = rankTitle(total);
+    $("endTotal").textContent = total.toLocaleString("fr-FR");
+    $("btnPlayAgainFree").textContent = "Nouvelle partie libre";
+
+    const shareText = results.length
+      ? buildShareText(total)
+      : `🏛️ Louvreum — ${day.shortDate}\nScore : ${total.toLocaleString("fr-FR")} / 50 000\nhttps://louvreum.netlify.app/`;
+    $("shareGrid").textContent = shareText;
+    $("shareFeedback").textContent = "";
+    $("btnShare").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        $("shareFeedback").textContent = "Score copié dans le presse-papiers !";
+      } catch {
+        $("shareFeedback").textContent = "Sélectionnez le texte ci-dessus pour le copier.";
+      }
+    };
+
+    const list = $("recapList");
+    list.innerHTML = "";
+    results.forEach((r, idx) => {
+      const w = r.work;
+      const item = document.createElement("div");
+      item.className = "recap-item";
+      const gapLine = `Écart : ${Math.round(r.distKm).toLocaleString("fr-FR")} km · ${r.centDiff === 0 ? "siècle exact" : r.centDiff + " siècle" + (r.centDiff > 1 ? "s" : "")}`;
+      item.innerHTML = `
+        <img class="recap-thumb" src="${w.img}" alt="" loading="lazy" referrerpolicy="no-referrer">
+        <div class="recap-info">
+          <div class="recap-title">${idx + 1}. <a href="${w.url}" target="_blank" rel="noopener">${escapeHtml(w.t)}</a></div>
+          <div class="recap-sub">${escapeHtml(w.dept)} · ${escapeHtml(w.p)} · ${escapeHtml(w.d)}</div>
+          <div class="recap-sub">${escapeHtml(gapLine)}</div>
+        </div>
+        <div class="recap-score">
+          <strong>${r.total.toLocaleString("fr-FR")}</strong>
+          <span class="muted">/ 5 000</span>
+        </div>
+      `;
+      list.appendChild(item);
+    });
+
+    $("topbarProgress").textContent = "";
+    showView("end");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    const commBox = $("endCommunityBox");
+    const cloud = window.LouvreumCloud;
+    if (cloud && cloud.isReady()) {
+      commBox.classList.remove("hide");
+      $("endAuthPrompt").classList.toggle("hide", Boolean(cloud.getUser() && cloud.getProfile()));
+      $("endSyncNotice").classList.add("hide");
+      const lb = await cloud.getDailyLeaderboard(day.key);
+      if (lb) {
+        renderDistributionChart($("endDistChart"), $("endDistSummary"), lb.scores, total);
+        renderLeaderboardRows($("endLeaderboardList"), lb.top, 8);
+      }
     } else {
       commBox.classList.add("hide");
     }
@@ -1333,6 +1498,7 @@
     $("btnEndHome").addEventListener("click", renderIntro);
 
     $("btnPlayDaily").addEventListener("click", () => startGame("daily"));
+    $("btnReviewDaily").addEventListener("click", openDailyReview);
     $("btnPlayFree").addEventListener("click", openFreeModeModal);
     $("btnPlayVisitor").addEventListener("click", () => startGame("visitor"));
     $("btnPlayCurator").addEventListener("click", () => startGame("curator"));

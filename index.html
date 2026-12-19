@@ -6,9 +6,23 @@
   <meta name="theme-color" content="#f5efe4" id="metaThemeColor">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%239c331c'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23fffdf9' font-size='36' font-family='Georgia,serif'%3E%E2%9D%96%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
   <title>Louvreum — 10 œuvres du Louvre, où et quand ?</title>
-  <meta name="description" content="Jeu quotidien inspiré d'Anthropeum à partir des collections du musée du Louvre : observez 10 œuvres et leurs matériaux, puis replacez-les sur la carte et dans le temps.">
+  <meta name="description" content="Jeu quotidien inspiré d'Anthropeum à partir des collections du musée du Louvre : observez 10 œuvres et leurs matériaux, puis replacez-les sur la carte, dans le temps ou dans les galeries du Louvre.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://louvreum.netlify.app/">
+  <meta property="og:title" content="Louvreum — 10 œuvres du Louvre, où et quand ?">
+  <meta property="og:description" content="Observez la photo et les matériaux de 10 œuvres du Louvre, puis replacez-les sur la carte du monde, dans le temps ou sur le plan du Palais du Louvre.">
+  <meta property="og:image" content="https://louvreum.netlify.app/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="fr_FR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Louvreum — 10 œuvres du Louvre, où et quand ?">
+  <meta name="twitter:description" content="10 œuvres du Louvre par jour : photo + matériaux, puis carte du monde, frise et galeries du Louvre.">
+  <meta name="twitter:image" content="https://louvreum.netlify.app/og-card.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -56,6 +70,7 @@
           <div id="dailyStatus" class="daily-status"></div>
           <div class="cta-row">
             <button class="btn btn-primary" id="btnPlayDaily" type="button">Jouer le défi du jour</button>
+            <button class="btn btn-secondary hide" id="btnReviewDaily" type="button">Revoir mon résultat du jour</button>
             <button class="btn btn-secondary" id="btnPlayFree" type="button">Partie libre (thèmes)</button>
             <button class="btn btn-ghost" id="btnIntroLeaderboard" type="button">🏆 Classement du jour</button>
           </div>

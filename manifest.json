@@ -1,0 +1,18 @@
+{
+  "name": "Louvreum — 10 œuvres du Louvre, où et quand ?",
+  "short_name": "Louvreum",
+  "description": "Jeu quotidien inspiré d'Anthropeum sur les collections officielles du musée du Louvre.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5efe4",
+  "theme_color": "#9c331c",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
