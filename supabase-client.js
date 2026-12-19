@@ -179,14 +179,15 @@
     if (error) throw new Error(friendlyError(error));
     if (data.session && data.user) {
       state.user = data.user;
+      let usernameError = null;
       try {
         await saveUsername(cleanName);
-      } catch {
-        // User can adjust username in modal if duplicate
+      } catch (e) {
+        usernameError = e.message || "Ce pseudo est déjà pris, choisissez-en un autre.";
       }
-      return { needsConfirmation: false };
+      return { needsConfirmation: false, usernameError };
     }
-    return { needsConfirmation: true };
+    return { needsConfirmation: true, usernameError: null };
   }
 
   async function signOut() {

@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <title>Louvreum — 10 œuvres du Louvre, où et quand ?</title>
   <meta name="description" content="Jeu quotidien inspiré d'Anthropeum à partir des collections du musée du Louvre : observez 10 œuvres et leurs matériaux, puis replacez-les sur la carte, dans le temps ou dans les galeries du Louvre.">
   <meta property="og:type" content="website">
@@ -23,7 +23,7 @@
   <meta name="twitter:title" content="Louvreum — 10 œuvres du Louvre, où et quand ?">
   <meta name="twitter:description" content="10 œuvres du Louvre par jour : photo + matériaux, puis carte du monde, frise et galeries du Louvre.">
   <meta name="twitter:image" content="https://louvreum.netlify.app/og-card.png">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -573,8 +573,8 @@
     </div>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
   <script src="data/artworks.js"></script>
   <script src="louvre-map.js"></script>
   <script src="supabase-client.js"></script>
