@@ -603,7 +603,7 @@
         : `🏛️ Louvreum — Partie libre`;
     const geoRow = results.map((r) => scoreTier(r.geoPts, 2500).emoji).join("");
     const timeRow = results.map((r) => scoreTier(r.timePts, 2500).emoji).join("");
-    return `${header}\nScore : ${total.toLocaleString("fr-FR")} / 50 000\n🗺️ ${geoRow}\n⏳ ${timeRow}`;
+    return `${header}\nScore : ${total.toLocaleString("fr-FR")} / 50 000\n🗺️ ${geoRow}\n⏳ ${timeRow}\nhttps://louvreum.netlify.app/`;
   }
 
   function finishGame() {
