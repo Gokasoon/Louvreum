@@ -100,6 +100,8 @@
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
     store.set("louvreum:theme", theme);
+    const meta = $("metaThemeColor");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#161310" : "#f5efe4");
     applyMapTiles();
   }
 
@@ -419,7 +421,7 @@
     const sum = results.reduce((acc, r) => acc + r.total, 0);
     const label = mode === "daily" ? "Défi du jour" : "Partie libre";
     $("topbarProgress").innerHTML =
-      `${label} · <strong>Œuvre ${roundIdx + 1} / ${session.length}</strong> · ${sum.toLocaleString("fr-FR")} pts`;
+      `<span class="hide-xs">${label} · </span><strong>${roundIdx + 1}/${session.length}</strong> · ${sum.toLocaleString("fr-FR")} pts`;
   }
 
   function loadArtworkImage(url, expectedRound) {
@@ -744,6 +746,16 @@
     $("helpModal").addEventListener("click", (e) => {
       if (e.target === $("helpModal")) $("helpModal").classList.add("hide");
     });
+
+    // Handle phone rotation / viewport resize cleanly for Leaflet
+    let resizeTimer = null;
+    const onResize = () => {
+      if (!map) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => map.invalidateSize(), 120);
+    };
+    window.addEventListener("resize", onResize);
+    window.addEventListener("orientationchange", onResize);
 
     // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {

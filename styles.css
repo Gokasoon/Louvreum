@@ -44,7 +44,14 @@ html, body {
   color: var(--fg);
   font-family: var(--font-sans);
   line-height: 1.5;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, a, input {
+  touch-action: manipulation;
 }
 
 .hide { display: none !important; }
@@ -57,9 +64,11 @@ a:hover { text-decoration: underline; }
   position: sticky;
   top: 0;
   z-index: 400;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top);
 }
 
 .topbar-inner {
@@ -69,7 +78,7 @@ a:hover { text-decoration: underline; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .brand {
@@ -137,7 +146,7 @@ a:hover { text-decoration: underline; }
 .container {
   max-width: 1220px;
   margin: 0 auto;
-  padding: 18px 18px 40px;
+  padding: 18px 18px calc(40px + env(safe-area-inset-bottom));
 }
 
 .card {
@@ -304,7 +313,8 @@ a:hover { text-decoration: underline; }
 }
 
 .rdot {
-  width: 26px;
+  flex: 1;
+  max-width: 28px;
   height: 6px;
   border-radius: 999px;
   background: var(--border);
@@ -323,14 +333,22 @@ a:hover { text-decoration: underline; }
 
 .game-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.18fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
   gap: 16px;
   align-items: start;
+}
+
+.left-col, .play-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
 /* Artwork card */
 .artwork-card {
   overflow: hidden;
+  min-width: 0;
 }
 
 .img-stage {
@@ -399,10 +417,10 @@ a:hover { text-decoration: underline; }
 }
 
 /* Cartel reveal */
-.cartel-block {
+.cartel-card {
   padding: 16px 18px 18px;
-  border-top: 1px solid var(--border);
   animation: fadeSlide 0.25s ease;
+  min-width: 0;
 }
 
 @keyframes fadeSlide {
@@ -466,14 +484,9 @@ a:hover { text-decoration: underline; }
 .cartel-link { font-weight: 600; white-space: nowrap; }
 
 /* Right Column: Map + Timeline */
-.play-col {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
 .map-card, .time-card {
   padding: 14px 16px 16px;
+  min-width: 0;
 }
 
 .panel-header {
@@ -849,9 +862,11 @@ a:hover { text-decoration: underline; }
 .recap-title {
   font-weight: 600;
   font-size: 14px;
-  white-space: nowrap;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .recap-sub {
@@ -887,15 +902,15 @@ a:hover { text-decoration: underline; }
 
 .modal-close {
   position: fixed;
-  top: 16px;
-  right: 18px;
-  width: 40px;
-  height: 40px;
+  top: calc(14px + env(safe-area-inset-top));
+  right: 16px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(20, 18, 16, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(20, 18, 16, 0.85);
   color: #fff;
-  font-size: 18px;
+  font-size: 19px;
   cursor: pointer;
   z-index: 1001;
 }
@@ -953,24 +968,191 @@ a:hover { text-decoration: underline; }
   font-size: 14.5px;
 }
 
-/* ===== Responsive ===== */
+/* ===== Responsive (Tablet & Mobile) ===== */
 @media (max-width: 900px) {
   .game-grid {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
+  .left-col, .play-col {
+    display: contents;
+  }
+  .artwork-card { order: 1; }
+  .map-card     { order: 2; }
+  .time-card    { order: 3; }
+  .cartel-card  { order: 4; }
+
   .img-stage {
-    height: 340px;
+    height: clamp(240px, 42vh, 360px);
   }
   #map {
-    height: 290px;
+    height: clamp(240px, 38vh, 320px);
   }
 }
 
-@media (max-width: 560px) {
-  .intro-card, .end-card { padding: 24px 18px; }
+@media (max-width: 640px) {
+  .hide-xs { display: none; }
+
+  .topbar-inner {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .brand-mark { font-size: 16px; }
+  .brand-name {
+    font-size: 18px;
+    letter-spacing: 0.07em;
+  }
+  .topbar-center {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .container {
+    padding: 10px 10px calc(28px + env(safe-area-inset-bottom));
+  }
+  .card {
+    border-radius: 12px;
+  }
+
+  .intro-shell { margin-top: 8px; }
+  .intro-card, .end-card { padding: 22px 16px; }
+  .intro-lead { font-size: 14.5px; margin-bottom: 18px; }
+  .daily-box { padding: 16px 14px; }
   .stats-strip { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+
+  .cta-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cta-row .btn { width: 100%; }
+
+  .btn {
+    min-height: 46px;
+    font-size: 15px;
+  }
+
+  .round-dots {
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+
+  .img-stage {
+    height: clamp(220px, 38vh, 310px);
+  }
+  .zoom-fab {
+    padding: 8px 13px;
+    font-size: 13px;
+  }
+  .materials-block {
+    padding: 12px 14px;
+  }
+  .materials-text {
+    font-size: 13.5px;
+  }
+
+  .map-card, .time-card, .cartel-card {
+    padding: 12px 13px 14px;
+  }
+  .panel-header {
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .hint-text { font-size: 12px; }
+  #map {
+    height: clamp(230px, 36vh, 290px);
+  }
+  .map-ctrl-btn {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+  .map-reset-btn { width: 34px; }
+
+  /* Bigger touch targets for century slider on phones */
+  .era-display {
+    font-size: 18.5px;
+  }
+  .step-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 20px;
+    border-radius: 10px;
+  }
+  #eraSlider {
+    height: 42px;
+  }
+  #eraSlider::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+    margin-top: -10px;
+  }
+  #eraSlider::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .era-ticks {
+    margin: 2px 52px 8px;
+    height: 24px;
+  }
+  .etk { font-size: 10px; }
+
+  /* Keep 3 compact score pills side-by-side on phones */
+  .score-pills {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .score-pill {
+    padding: 8px 5px;
+  }
+  .score-pill-lbl { font-size: 10px; }
+  .score-pill strong { font-size: 13.5px; }
+  .score-pill-total strong { font-size: 15px; }
+  .score-pill-pts { font-size: 11px; }
+
+  .cartel-title { font-size: 21px; }
+  .cartel-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  /* End view */
+  .end-rank { font-size: 25px; }
+  .end-score-big { font-size: clamp(40px, 12vw, 52px); }
+  .share-box { padding: 14px 12px; }
+  .share-grid { font-size: 14px; }
+  .recap-item {
+    grid-template-columns: 52px 1fr auto;
+    gap: 10px;
+    padding: 9px;
+  }
+  .recap-thumb { width: 52px; height: 52px; }
+  .recap-title { font-size: 13.5px; }
+  .recap-sub { font-size: 11.5px; }
+
+  /* Modals */
+  .modal-backdrop { padding: 12px; }
+  .help-card {
+    padding: 18px 16px;
+    max-height: 86vh;
+    overflow-y: auto;
+  }
+  .help-head h2 { font-size: 22px; }
+  .help-list { font-size: 13.5px; }
+}
+
+@media (max-width: 350px) {
   .score-pills { grid-template-columns: 1fr; }
-  .recap-item { grid-template-columns: 48px 1fr auto; }
-  .recap-thumb { width: 48px; height: 48px; }
-  .era-ticks { margin: 2px 44px 8px; }
+  .brand-name { font-size: 16px; }
+}
+
+/* Landscape phones: keep artwork & map comfortable */
+@media (max-height: 500px) and (orientation: landscape) {
+  .img-stage { height: 220px; }
+  #map { height: 210px; }
 }
