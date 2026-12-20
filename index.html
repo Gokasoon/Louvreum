@@ -25,7 +25,7 @@
   <meta name="twitter:description" content="10 œuvres du Louvre par jour : photo + matériaux, puis carte du monde, frise et galeries du Louvre.">
   <meta name="twitter:image" content="https://louvreum.netlify.app/og-card.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
-  <link rel="stylesheet" href="styles.css?v=20261219c">
+  <link rel="stylesheet" href="styles.css?v=20261220b">
 </head>
 <body>
   <header class="topbar">
@@ -53,6 +53,7 @@
     <!-- ========== INTRO / HOME ========== -->
     <section id="viewIntro" class="intro-shell">
       <div class="card intro-card">
+        <div class="announcement-banner hide" id="announcementBanner" role="status"></div>
         <p class="eyebrow">Collections du musée du Louvre</p>
         <h1 class="intro-title">Dix œuvres. Cinq millénaires d'histoire.</h1>
         <p class="intro-lead">
@@ -95,6 +96,14 @@
               <span class="mode-card-desc">Triple défi : Carte du monde + Plan du Louvre + Époque de création.</span>
             </button>
           </div>
+          <button class="explore-palace-btn" id="btnExplorePalace" type="button">
+            <span class="mode-icon" aria-hidden="true">🗺️</span>
+            <span class="explore-palace-btn-text">
+              <strong>Explorer le Palais librement</strong>
+              <span class="muted">Parcourez les 4 étages et 35 secteurs du Louvre pour découvrir chaque œuvre à sa vraie place</span>
+            </span>
+            <span class="dept-arrow" aria-hidden="true">→</span>
+          </button>
         </div>
 
         <div class="stats-strip" id="statsStrip">
@@ -293,6 +302,47 @@
         <div class="recap-list" id="recapList"></div>
       </div>
     </section>
+
+    <!-- ========== EXPLORE PALACE VIEW ========== -->
+    <section id="viewExplore" class="explore-shell hide">
+      <div class="card explore-head-card">
+        <div class="explore-head-row">
+          <div>
+            <button class="btn-link" id="btnExploreHome" type="button" style="font-size:13px;margin-bottom:4px">← Retour à l'accueil</button>
+            <h1 class="explore-title">Explorer le Palais du Louvre</h1>
+            <p class="muted" id="exploreSummary" style="margin:2px 0 0;font-size:13.5px"></p>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btnExploreToQuiz" type="button">🎯 Lancer le Mode Visiteur</button>
+        </div>
+
+        <div class="explore-filters">
+          <input class="field-input field-input-sm" id="exploreSearch" type="search" maxlength="60" placeholder="Rechercher une œuvre, un artiste, un matériau, une salle…" aria-label="Rechercher une œuvre dans le palais">
+          <select class="field-input field-input-sm explore-select" id="exploreDeptFilter" aria-label="Filtrer par département">
+            <option value="">Tous les départements</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="explore-grid">
+        <div class="card explore-map-card">
+          <div class="panel-head" style="margin-bottom:8px">
+            <span class="block-label">Plan interactif · cliquez sur un secteur</span>
+            <span class="hint" id="exploreMapHint">Les pastilles indiquent le nombre d'œuvres</span>
+          </div>
+          <div id="exploreLouvrePlan"></div>
+        </div>
+
+        <div class="card explore-gallery-card">
+          <div class="explore-zone-head">
+            <div>
+              <h2 class="explore-zone-title" id="exploreZoneTitle">Sélectionnez un secteur</h2>
+              <p class="muted" id="exploreZoneMeta" style="margin:2px 0 0;font-size:12.5px"></p>
+            </div>
+          </div>
+          <div class="explore-works-list" id="exploreWorksList"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ========== IMAGE LIGHTBOX ========== -->
@@ -447,9 +497,13 @@
       <div id="authProfileView" class="hide">
         <div class="profile-hero">
           <div class="profile-avatar" id="profileAvatar">L</div>
-          <div>
-            <div class="profile-name" id="profileName">—</div>
-            <div class="muted" id="profileEmail" style="font-size:12.5px"></div>
+          <div style="min-width:0;flex:1">
+            <div class="profile-name-row">
+              <div class="profile-name" id="profileName">—</div>
+              <button class="btn btn-secondary btn-xs hide" id="btnOpenAdmin" type="button" title="Ouvrir le panneau administrateur">🛡️ Admin</button>
+            </div>
+            <div class="profile-bio hide" id="profileBio"></div>
+            <div class="muted" id="profileEmail" style="font-size:12px"></div>
           </div>
         </div>
 
@@ -472,11 +526,64 @@
           </div>
         </div>
 
-        <form id="formRename" class="rename-row">
-          <input class="field-input" id="renameInput" type="text" required minlength="2" maxlength="24" placeholder="Changer de pseudo">
-          <button class="btn btn-secondary btn-sm" id="btnRename" type="submit">Renommer</button>
-        </form>
+        <details class="profile-custom-details" id="profileCustomDetails">
+          <summary class="profile-custom-summary">✏️ Modifier pseudo, avatar &amp; bio</summary>
+          <form id="formRename" class="profile-edit-form">
+            <div class="rename-row">
+              <input class="field-input" id="renameInput" type="text" required minlength="2" maxlength="24" placeholder="Changer de pseudo">
+              <button class="btn btn-secondary btn-sm" id="btnRename" type="submit">Renommer</button>
+            </div>
+          </form>
+          <form id="formProfileCustom" class="profile-edit-form" style="margin-top:10px">
+            <label class="field-lbl" for="bioInput">Bio courte / promo (optionnel, 60 car. max)</label>
+            <input class="field-input" id="bioInput" type="text" maxlength="60" placeholder="Ex. L2 École du Louvre · Passion Antiquités">
+            <div class="custom-picker-row">
+              <div>
+                <span class="field-lbl" style="display:block;margin-bottom:5px">Couleur</span>
+                <div class="color-swatches" id="avatarColorPicker"></div>
+              </div>
+              <div>
+                <span class="field-lbl" style="display:block;margin-bottom:5px">Icône</span>
+                <div class="icon-swatches" id="avatarIconPicker"></div>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="btnSaveCustom" type="submit">Enregistrer la personnalisation</button>
+          </form>
+        </details>
         <p class="auth-msg hide" id="profileMsg" role="status" aria-live="polite"></p>
+
+        <div class="profile-advanced-box hide" id="profileAdvancedBox">
+          <div class="hist-head">
+            <div class="block-label">Statistiques détaillées</div>
+            <span class="style-pill" id="profileStylePill"></span>
+          </div>
+          <div class="adv-stats-grid" id="profileAdvGrid"></div>
+          <div class="ratio-bar-wrap" id="profileRatioWrap"></div>
+          <div class="sparkline-wrap hide" id="profileSparklineWrap">
+            <div class="muted" style="font-size:11.5px;margin-bottom:4px">Évolution des derniers défis</div>
+            <div class="sparkline-svg" id="profileSparkline"></div>
+          </div>
+        </div>
+
+        <div class="profile-badges-box hide" id="profileBadgesBox">
+          <div class="hist-head">
+            <div class="block-label">Badges</div>
+            <span class="hist-count" id="profileBadgesMeta"></span>
+          </div>
+          <div class="badges-grid" id="profileBadgesGrid"></div>
+        </div>
+
+        <div class="profile-friends-box" id="profileFriendsBox">
+          <div class="hist-head">
+            <div class="block-label">Mes amis suivis</div>
+            <span class="hist-count" id="profileFriendsMeta"></span>
+          </div>
+          <div class="friend-search-row">
+            <input class="field-input field-input-sm" id="friendSearchInput" type="search" maxlength="24" placeholder="Rechercher un pseudo à suivre…">
+          </div>
+          <div class="friend-search-results hide" id="friendSearchResults"></div>
+          <div class="friends-list" id="profileFriendsList"></div>
+        </div>
 
         <div class="profile-mastery-box hide" id="profileMasteryBox">
           <div class="hist-head">
@@ -568,6 +675,11 @@
         <button class="icon-btn" id="btnCloseLb" type="button" aria-label="Fermer">✕</button>
       </div>
 
+      <div class="auth-tabs lb-scope-tabs hide" id="lbScopeTabs" role="tablist" style="margin-top:8px;margin-bottom:10px">
+        <button class="auth-tab active" id="btnLbScopeAll" type="button" role="tab" aria-selected="true">Tous les joueurs</button>
+        <button class="auth-tab" id="btnLbScopeFriends" type="button" role="tab" aria-selected="false">★ Mes amis</button>
+      </div>
+
       <div class="dist-section" style="margin-top:6px">
         <div class="dist-head">
           <span class="block-label">Distribution des scores</span>
@@ -579,14 +691,75 @@
       <div class="lb-scroll">
         <div class="lb-list" id="lbList"></div>
       </div>
+      <p class="muted" style="margin:10px 0 0;font-size:11.5px;text-align:center">Cliquez sur un joueur pour voir son profil public et le suivre.</p>
+    </div>
+  </div>
+
+  <!-- ========== PUBLIC PROFILE MODAL ========== -->
+  <div class="modal-backdrop hide" id="publicProfileModal" role="dialog" aria-modal="true" aria-label="Profil public du joueur">
+    <div class="card modal-card lb-modal-card">
+      <div class="help-head">
+        <h2>Profil joueur</h2>
+        <button class="icon-btn" id="btnClosePublicProfile" type="button" aria-label="Fermer">✕</button>
+      </div>
+      <div id="publicProfileBody">
+        <div class="lb-empty">Chargement du profil…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ADMIN MODAL (server-verified RPCs) ========== -->
+  <div class="modal-backdrop hide" id="adminModal" role="dialog" aria-modal="true" aria-label="Panneau administrateur">
+    <div class="card modal-card lb-modal-card">
+      <div class="help-head">
+        <div>
+          <h2>🛡️ Panneau Admin</h2>
+          <p class="muted" style="margin:2px 0 0;font-size:12.5px">Actions vérifiées côté serveur PostgreSQL</p>
+        </div>
+        <button class="icon-btn" id="btnCloseAdmin" type="button" aria-label="Fermer">✕</button>
+      </div>
+
+      <div class="stats-strip profile-stats" id="adminKpis">
+        <div class="stat-item"><span class="stat-val" id="admUsers">—</span><span class="stat-lbl">comptes</span></div>
+        <div class="stat-item"><span class="stat-val" id="admToday">—</span><span class="stat-lbl">actifs auj.</span></div>
+        <div class="stat-item"><span class="stat-val" id="adm7d">—</span><span class="stat-lbl">actifs 7 j</span></div>
+        <div class="stat-item"><span class="stat-val" id="admScores">—</span><span class="stat-lbl">scores totaux</span></div>
+      </div>
+      <p class="muted" id="admTodayAvg" style="margin:-6px 0 12px;font-size:12.5px;text-align:center"></p>
+      <p class="auth-msg hide" id="adminMsg" role="status" aria-live="polite"></p>
+
+      <div class="admin-section">
+        <div class="block-label" style="margin-bottom:6px">Bannière d'annonce (accueil)</div>
+        <form id="formAdminAnnouncement" class="rename-row">
+          <input class="field-input field-input-sm" id="adminAnnInput" type="text" maxlength="200" placeholder="Laisser vide pour masquer la bannière">
+          <button class="btn btn-primary btn-sm" id="btnAdminSaveAnn" type="submit">Publier</button>
+        </form>
+      </div>
+
+      <div class="admin-section">
+        <div class="hist-head">
+          <div class="block-label">Scores récents (modération)</div>
+          <button class="btn-link" id="btnAdminRefresh" type="button" style="font-size:12px">↻ Actualiser</button>
+        </div>
+        <div class="admin-list" id="adminScoresList">
+          <div class="lb-empty" style="padding:10px">Chargement…</div>
+        </div>
+      </div>
+
+      <div class="admin-section">
+        <div class="block-label" style="margin-bottom:8px">Comptes récents (modération)</div>
+        <div class="admin-list" id="adminUsersList">
+          <div class="lb-empty" style="padding:10px">Chargement…</div>
+        </div>
+      </div>
     </div>
   </div>
 
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script defer src="data/artworks.js?v=20261219c"></script>
-  <script defer src="louvre-map.js?v=20261219c"></script>
-  <script defer src="supabase-client.js?v=20261219c"></script>
-  <script defer src="app.js?v=20261219c"></script>
+  <script defer src="data/artworks.js?v=20261220b"></script>
+  <script defer src="louvre-map.js?v=20261220b"></script>
+  <script defer src="supabase-client.js?v=20261220b"></script>
+  <script defer src="app.js?v=20261220b"></script>
 </body>
 </html>

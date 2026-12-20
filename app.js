@@ -578,6 +578,7 @@
     $("viewIntro").classList.toggle("hide", name !== "intro");
     $("viewGame").classList.toggle("hide", name !== "game");
     $("viewEnd").classList.toggle("hide", name !== "end");
+    $("viewExplore").classList.toggle("hide", name !== "explore");
   }
 
   // Cloud state
@@ -587,9 +588,19 @@
   let isSyncingCloud = false;
   let triedAutoUsernameFor = null;
   let profileHistoryCache = new Map();
+  let lastLeaderboardData = null;
+  let lbScope = "all"; // "all" | "friends"
+  let selectedAvatarColor = "#9c331c";
+  let selectedAvatarIcon = "";
   let lastFocusedBeforeModal = null;
 
-  const MODAL_IDS = ["lightboxModal", "helpModal", "authModal", "leaderboardModal", "freeModeModal", "privacyModal"];
+  const AVATAR_COLORS = ["#9c331c", "#1f7a43", "#2c5282", "#7b4b94", "#b87314", "#3d352e"];
+  const AVATAR_ICONS = ["", "🏛️", "🎨", "⚱️", "🏺", "🗿", "👑", "🌙", "🦉", "📜"];
+
+  const MODAL_IDS = [
+    "lightboxModal", "helpModal", "authModal", "leaderboardModal",
+    "freeModeModal", "privacyModal", "publicProfileModal", "adminModal",
+  ];
 
   function isAnyModalOpen() {
     return MODAL_IDS.some((id) => !$(id).classList.contains("hide"));
@@ -1370,25 +1381,161 @@
     `;
   }
 
-  function renderLeaderboardRows(containerEl, rows, limit = 30) {
+  function avatarDisplay(profile) {
+    const color = /^#[0-9a-fA-F]{6}$/.test(profile?.avatar_color || "")
+      ? profile.avatar_color
+      : "#9c331c";
+    const sym = (profile?.avatar_icon || "").trim() || (profile?.username || "L").charAt(0).toUpperCase();
+    return { color, sym };
+  }
+
+  function computeDetailedStats(profile, scoreRows) {
+    const rows = Array.isArray(scoreRows) ? scoreRows : [];
+    const gamesCount = rows.length;
+    const avgTotal = gamesCount ? Math.round(rows.reduce((s, r) => s + (r.total_score || 0), 0) / gamesCount) : 0;
+    const avgGeo = gamesCount ? Math.round(rows.reduce((s, r) => s + (r.geo_score || 0), 0) / gamesCount) : 0;
+    const avgTime = gamesCount ? Math.round(rows.reduce((s, r) => s + (r.time_score || 0), 0) / gamesCount) : 0;
+    const geoTimeSum = avgGeo + avgTime;
+    const geoPct = geoTimeSum > 0 ? Math.round((avgGeo / geoTimeSum) * 100) : 50;
+    const styleLabel =
+      geoPct >= 54 ? "Plutôt Géographe 🗺️" :
+      geoPct <= 46 ? "Plutôt Historien ⏳" :
+      "Équilibré ⚖️";
+
+    let roundCnt = 0;
+    let sumDist = 0;
+    let sumCent = 0;
+    let exactCenturies = 0;
+    let pinpointGeo = 0;
+    const statsByDept = new Map();
+
+    for (const row of rows) {
+      const rounds = Array.isArray(row.rounds) ? row.rounds : [];
+      for (const r of rounds) {
+        roundCnt++;
+        const d = Number(r.d) || 0;
+        const e = Number(r.e) || 0;
+        sumDist += d;
+        sumCent += e;
+        if (e === 0) exactCenturies++;
+        if (d <= 50) pinpointGeo++;
+        const w = ARTWORK_BY_ID.get(r.id);
+        if (w) {
+          const entry = statsByDept.get(w.dept) || { count: 0, sum: 0 };
+          entry.count++;
+          entry.sum += Math.max(0, Math.min(5000, Number(r.s) || 0));
+          statsByDept.set(w.dept, entry);
+        }
+      }
+    }
+
+    const avgDistKm = roundCnt ? Math.round(sumDist / roundCnt) : null;
+    const avgCentDiff = roundCnt ? (sumCent / roundCnt).toFixed(1).replace(".", ",") : null;
+
+    const mastery = [...statsByDept.entries()]
+      .map(([dept, st]) => {
+        const avgScore = st.sum / st.count;
+        const pct = Math.max(0, Math.min(100, Math.round((avgScore / 5000) * 100)));
+        return { dept, count: st.count, pct, tier: scoreTier(avgScore, 5000).cls };
+      })
+      .sort((a, b) => b.pct - a.pct || b.count - a.count);
+
+    const bestStreak = Math.max(profile?.best_streak || 0, profile?.current_streak || 0);
+    const bestScore = Math.max(profile?.best_score || 0, ...rows.map((r) => r.total_score || 0));
+    const totalGames = Math.max(profile?.games_played || 0, gamesCount);
+
+    const badges = [
+      { ico: "🏛️", title: "Premier pas", desc: "1er défi terminé", ok: totalGames >= 1 },
+      { ico: "🔥", title: "Assidu", desc: "Série de 3 jours", ok: bestStreak >= 3 },
+      { ico: "⚡", title: "Fidèle", desc: "Série de 7 jours", ok: bestStreak >= 7 },
+      { ico: "🎯", title: "Œil de lynx", desc: "3 œuvres à < 50 km", ok: pinpointGeo >= 3 },
+      { ico: "⏳", title: "Horloger", desc: "5 siècles exacts", ok: exactCenturies >= 5 },
+      { ico: "👑", title: "Conservateur", desc: "Score ≥ 40 000 pts", ok: bestScore >= 40000 },
+      { ico: "🧭", title: "Polyvalent", desc: "8 départements joués", ok: statsByDept.size >= 8 },
+      { ico: "🏅", title: "Vétéran", desc: "10 défis joués", ok: totalGames >= 10 },
+    ];
+
+    return {
+      gamesCount,
+      roundCnt,
+      avgTotal,
+      avgGeo,
+      avgTime,
+      geoPct,
+      timePct: 100 - geoPct,
+      styleLabel,
+      avgDistKm,
+      avgCentDiff,
+      mastery,
+      badges,
+    };
+  }
+
+  function buildSparklineSvg(scoreRows) {
+    const recent = [...(scoreRows || [])].slice(0, 15).reverse();
+    if (recent.length < 2) return "";
+    const W = 320;
+    const H = 68;
+    const padX = 10;
+    const padY = 10;
+    const stepX = (W - padX * 2) / (recent.length - 1);
+    const pts = recent.map((r, i) => {
+      const x = padX + i * stepX;
+      const ratio = Math.max(0, Math.min(1, (r.total_score || 0) / 50000));
+      const y = H - padY - ratio * (H - padY * 2);
+      return { x, y, s: r.total_score || 0, dk: r.day_key };
+    });
+    const lineStr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+    const areaStr = `${padX},${H - padY} ${lineStr} ${(W - padX).toFixed(1)},${H - padY}`;
+    const dots = pts
+      .map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.8" fill="var(--accent)"><title>${escapeHtml(formatDayKeyShort(p.dk))} : ${p.s.toLocaleString("fr-FR")} pts</title></circle>`)
+      .join("");
+    return `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe d'évolution des derniers scores">
+        <line x1="${padX}" y1="${H - padY}" x2="${W - padX}" y2="${H - padY}" stroke="var(--border)" stroke-width="1"></line>
+        <line x1="${padX}" y1="${(H / 2).toFixed(1)}" x2="${W - padX}" y2="${(H / 2).toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 3" opacity="0.6"></line>
+        <polygon points="${areaStr}" fill="var(--accent)" opacity="0.12"></polygon>
+        <polyline fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${lineStr}"></polyline>
+        ${dots}
+      </svg>
+    `;
+  }
+
+  function renderLeaderboardRows(containerEl, rows, limit = 30, emptyMsg = null) {
     if (!rows || !rows.length) {
-      containerEl.innerHTML = '<div class="lb-empty">Aucun score enregistré aujourd\'hui. Jouez le défi du jour et connectez-vous pour ouvrir le classement !</div>';
+      containerEl.innerHTML = `<div class="lb-empty">${escapeHtml(emptyMsg || "Aucun score enregistré aujourd'hui. Jouez le défi du jour et connectez-vous pour ouvrir le classement !")}</div>`;
       return;
     }
     const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
     containerEl.innerHTML = rows
       .slice(0, limit)
-      .map((r) => `
-        <div class="lb-row${r.isMe ? " is-me" : ""}">
-          <span class="lb-rank">${medals[r.rank] || "#" + r.rank}</span>
-          <div class="lb-user">
-            <span class="lb-name">${escapeHtml(r.username)}${r.isMe ? " (vous)" : ""}</span>
-            ${r.streak > 0 ? `<span class="lb-streak">🔥 ${r.streak}</span>` : ""}
-          </div>
-          <span class="lb-score">${r.total.toLocaleString("fr-FR")} pts</span>
-        </div>
-      `)
+      .map((r, idx) => {
+        const displayRank = r.displayRank || r.rank || (idx + 1);
+        const av = avatarDisplay({
+          username: r.username,
+          avatar_color: r.avatarColor,
+          avatar_icon: r.avatarIcon,
+        });
+        return `
+          <button type="button" class="lb-row${r.isMe ? " is-me" : ""}" data-uid="${escapeHtml(r.userId)}" title="Voir le profil de ${escapeHtml(r.username)}">
+            <span class="lb-rank">${medals[displayRank] || "#" + displayRank}</span>
+            <div class="lb-user">
+              <span class="lb-avatar" style="background:${av.color}" aria-hidden="true">${escapeHtml(av.sym)}</span>
+              <span class="lb-name">${escapeHtml(r.username)}${r.isMe ? " (vous)" : ""}</span>
+              ${r.isFriend && !r.isMe ? '<span class="lb-friend-star" title="Ami suivi">★</span>' : ""}
+              ${r.streak > 0 ? `<span class="lb-streak">🔥 ${r.streak}</span>` : ""}
+            </div>
+            <span class="lb-score">${r.total.toLocaleString("fr-FR")} pts</span>
+          </button>
+        `;
+      })
       .join("");
+    containerEl.querySelectorAll(".lb-row[data-uid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.dataset.uid;
+        if (uid) openPublicProfile(uid);
+      });
+    });
   }
 
   async function syncEndScreenCommunity(dayKey, total, totalGeo, totalTime, compactRounds) {
@@ -1439,6 +1586,48 @@
     }
   }
 
+  function renderLeaderboardView() {
+    const lb = lastLeaderboardData;
+    if (!lb) return;
+    const cloud = window.LouvreumCloud;
+    const signedIn = Boolean(cloud && cloud.getUser() && cloud.getProfile());
+    $("lbScopeTabs").classList.toggle("hide", !signedIn);
+    if (!signedIn) lbScope = "all";
+
+    $("btnLbScopeAll").classList.toggle("active", lbScope === "all");
+    $("btnLbScopeAll").setAttribute("aria-selected", String(lbScope === "all"));
+    $("btnLbScopeFriends").classList.toggle("active", lbScope === "friends");
+    $("btnLbScopeFriends").setAttribute("aria-selected", String(lbScope === "friends"));
+
+    const followingIds = cloud ? cloud.getFollowingIds() : new Set();
+    const allRows = (lb.allRows || lb.top || []).map((r) => ({
+      ...r,
+      isFriend: followingIds.has(r.userId),
+    }));
+
+    if (lbScope === "friends") {
+      const filtered = allRows
+        .filter((r) => r.isFriend || r.isMe)
+        .map((r, i) => ({ ...r, displayRank: i + 1 }));
+      const scores = filtered.map((r) => r.total);
+      const myRow = filtered.find((r) => r.isMe) || null;
+      const myScore = myRow ? myRow.total : (lastEndTotal ?? null);
+      renderDistributionChart($("lbDistChart"), $("lbDistSummary"), scores, myScore, Boolean(myRow));
+      renderLeaderboardRows(
+        $("lbList"),
+        filtered,
+        30,
+        followingIds.size === 0
+          ? "Vous ne suivez encore personne. Cliquez sur un joueur dans l'onglet « Tous » ou recherchez un pseudo dans Mon profil !"
+          : "Aucun de vos amis suivis n'a encore joué le défi d'aujourd'hui."
+      );
+    } else {
+      const myScore = lb.myRow ? lb.myRow.total : (lastEndTotal ?? null);
+      renderDistributionChart($("lbDistChart"), $("lbDistSummary"), lb.scores, myScore, Boolean(lb.myRow));
+      renderLeaderboardRows($("lbList"), allRows, 30);
+    }
+  }
+
   async function openLeaderboardModal() {
     const day = getDayInfo();
     $("lbDateLabel").textContent = `Défi du ${day.label}`;
@@ -1451,6 +1640,7 @@
     if (!cloud || !cloud.isReady()) {
       $("lbList").innerHTML = '<div class="lb-empty">Classement indisponible hors connexion.</div>';
       $("lbDistSummary").textContent = "";
+      $("lbScopeTabs").classList.add("hide");
       return;
     }
     const lb = await cloud.getDailyLeaderboard(day.key);
@@ -1459,13 +1649,332 @@
       $("lbDistSummary").textContent = "";
       return;
     }
-    const myScore = lb.myRow ? lb.myRow.total : (lastEndTotal ?? null);
-    renderDistributionChart($("lbDistChart"), $("lbDistSummary"), lb.scores, myScore, Boolean(lb.myRow));
-    renderLeaderboardRows($("lbList"), lb.top, 30);
+    lastLeaderboardData = lb;
+    renderLeaderboardView();
   }
 
   function closeLeaderboardModal() {
     closeModalEl($("leaderboardModal"));
+  }
+
+  /* -------------------- Public Profile Modal -------------------- */
+  async function openPublicProfile(userId) {
+    const cloud = window.LouvreumCloud;
+    const body = $("publicProfileBody");
+    if (!cloud || !cloud.isReady() || !body) return;
+    body.innerHTML = '<div class="lb-empty">Chargement du profil…</div>';
+    openModalEl($("publicProfileModal"), $("btnClosePublicProfile"));
+
+    const data = await cloud.getPublicProfile(userId);
+    if (!data || !data.profile) {
+      body.innerHTML = '<div class="lb-empty">Profil introuvable.</div>';
+      return;
+    }
+    const p = data.profile;
+    const scores = data.scores || [];
+    const me = cloud.getUser();
+    const myProf = cloud.getProfile();
+    const isMe = Boolean(me && me.id === p.id);
+    const isFollowing = Boolean(me && cloud.isFollowing(p.id));
+    const av = avatarDisplay(p);
+    const streak = activeProfileStreak(p);
+
+    // Anti-spoiler: strip today's rounds when viewing another player if viewer hasn't completed today's daily yet
+    const todayKey = getDayInfo().key;
+    const safeScores = (!isMe && !hasCompletedDailyToday(todayKey))
+      ? scores.map((s) => (s.day_key === todayKey ? { ...s, rounds: [] } : s))
+      : scores;
+
+    const det = computeDetailedStats(p, safeScores);
+    const unlockedBadges = det.badges.filter((b) => b.ok);
+
+    let compareHtml = "";
+    if (!isMe && myProf && p.best_score > 0 && myProf.best_score > 0) {
+      const diff = myProf.best_score - p.best_score;
+      const cmpTxt =
+        diff > 0 ? `Votre record dépasse le sien de +${diff.toLocaleString("fr-FR")} pts.` :
+        diff < 0 ? `Son record dépasse le vôtre de +${Math.abs(diff).toLocaleString("fr-FR")} pts.` :
+        "Vous avez exactement le même record !";
+      compareHtml = `<p class="pub-compare-note">⚔️ ${escapeHtml(cmpTxt)}</p>`;
+    }
+
+    const followBtnHtml = isMe
+      ? `<span class="hist-today">C'est vous</span>`
+      : `<button type="button" class="btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-sm" id="btnToggleFollowPub" data-uid="${escapeHtml(p.id)}">${isFollowing ? "★ Suivi" : "☆ Suivre"}</button>`;
+
+    const sparkHtml = buildSparklineSvg(safeScores);
+
+    const recentScoresHtml = safeScores.length
+      ? safeScores.slice(0, 8).map((r) => {
+          const pct = Math.max(2, Math.min(100, Math.round((r.total_score / 50000) * 100)));
+          const tier = scoreTier(r.total_score, 50000).cls;
+          const isToday = r.day_key === todayKey;
+          return `
+            <div class="hist-row" style="cursor:default">
+              <span class="hist-date">${escapeHtml(formatDayKeyShort(r.day_key))}${isToday ? '<span class="hist-today">Aujourd\'hui</span>' : ""}</span>
+              <span class="hist-score">${r.total_score.toLocaleString("fr-FR")} <span class="muted" style="font-weight:400">/ 50 000</span></span>
+              <div class="hist-sub">
+                <div class="hist-bar-track"><div class="hist-bar-fill ${tier}" style="width:${pct}%"></div></div>
+                <span>🗺️ ${r.geo_score.toLocaleString("fr-FR")} · ⏳ ${r.time_score.toLocaleString("fr-FR")}</span>
+              </div>
+            </div>
+          `;
+        }).join("")
+      : '<div class="lb-empty" style="padding:10px">Aucun défi du jour enregistré.</div>';
+
+    body.innerHTML = `
+      <div class="profile-hero">
+        <div class="profile-avatar" style="background:${av.color}">${escapeHtml(av.sym)}</div>
+        <div style="min-width:0;flex:1">
+          <div class="profile-name">${escapeHtml(p.username)}</div>
+          ${p.bio ? `<div class="profile-bio">${escapeHtml(p.bio)}</div>` : ""}
+          <div class="muted" style="font-size:12px">Membre depuis ${escapeHtml(formatDayKeyShort((p.created_at || "").slice(0, 10)))}</div>
+        </div>
+        <div class="pub-hero-actions">${followBtnHtml}</div>
+      </div>
+
+      ${compareHtml}
+
+      <div class="stats-strip profile-stats">
+        <div class="stat-item"><span class="stat-val">${streak}</span><span class="stat-lbl">série en cours</span></div>
+        <div class="stat-item"><span class="stat-val">${p.best_streak || 0}</span><span class="stat-lbl">meilleure série</span></div>
+        <div class="stat-item"><span class="stat-val">${p.best_score ? p.best_score.toLocaleString("fr-FR") : "—"}</span><span class="stat-lbl">record du jour</span></div>
+        <div class="stat-item"><span class="stat-val">${p.games_played || 0}</span><span class="stat-lbl">défis joués</span></div>
+      </div>
+
+      ${det.gamesCount > 0 ? `
+        <div class="profile-advanced-box" style="margin-top:0;border-top:0;padding-top:0">
+          <div class="hist-head">
+            <div class="block-label">Statistiques détaillées</div>
+            <span class="style-pill">${escapeHtml(det.styleLabel)}</span>
+          </div>
+          <div class="adv-stats-grid">
+            <div class="adv-chip"><strong>${det.avgTotal.toLocaleString("fr-FR")}</strong><span>moyenne / 50k</span></div>
+            <div class="adv-chip"><strong>${det.avgDistKm !== null ? det.avgDistKm.toLocaleString("fr-FR") + " km" : "—"}</strong><span>écart moyen lieu</span></div>
+            <div class="adv-chip"><strong>${det.avgCentDiff !== null ? det.avgCentDiff + " s." : "—"}</strong><span>écart moyen temps</span></div>
+          </div>
+          <div class="ratio-bar-labels">
+            <span>🗺️ Lieu (${det.geoPct} %)</span>
+            <span>⏳ Époque (${det.timePct} %)</span>
+          </div>
+          <div class="ratio-bar-track">
+            <div class="ratio-geo" style="width:${det.geoPct}%"></div>
+            <div class="ratio-time" style="width:${det.timePct}%"></div>
+          </div>
+          ${sparkHtml ? `<div class="sparkline-wrap"><div class="muted" style="font-size:11.5px;margin-bottom:4px">Évolution des derniers défis</div><div class="sparkline-svg">${sparkHtml}</div></div>` : ""}
+        </div>
+      ` : ""}
+
+      ${unlockedBadges.length ? `
+        <div class="profile-badges-box">
+          <div class="hist-head">
+            <div class="block-label">Badges débloqués</div>
+            <span class="hist-count">${unlockedBadges.length}/${det.badges.length}</span>
+          </div>
+          <div class="badges-grid">
+            ${unlockedBadges.map((b) => `
+              <div class="badge-chip unlocked">
+                <span class="badge-ico" aria-hidden="true">${b.ico}</span>
+                <div class="badge-txt"><strong>${escapeHtml(b.title)}</strong><span>${escapeHtml(b.desc)}</span></div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      ${det.mastery.length ? `
+        <div class="profile-mastery-box">
+          <div class="hist-head">
+            <div class="block-label">Points forts par département</div>
+            <span class="hist-count">${det.roundCnt} œuvres</span>
+          </div>
+          <div class="mastery-list">
+            ${det.mastery.slice(0, 5).map((item) => {
+              const meta = DEPT_META[item.dept] || { short: item.dept, icon: "🏛️" };
+              return `
+                <div class="mastery-row is-readonly">
+                  <span class="mastery-name"><span aria-hidden="true">${meta.icon}</span><span class="mastery-name-txt">${escapeHtml(meta.short)}</span><span class="mastery-cnt">(${item.count})</span></span>
+                  <span class="mastery-pct">${item.pct} %</span>
+                  <div class="mastery-bar-wrap"><div class="hist-bar-track"><div class="hist-bar-fill ${item.tier}" style="width:${Math.max(3, item.pct)}%"></div></div></div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      <div class="profile-history-box">
+        <div class="hist-head">
+          <div class="block-label">Derniers défis du jour</div>
+          <span class="hist-count">${safeScores.length} défi${safeScores.length > 1 ? "s" : ""}</span>
+        </div>
+        <div class="hist-list">${recentScoresHtml}</div>
+      </div>
+    `;
+
+    const followBtn = $("btnToggleFollowPub");
+    if (followBtn) {
+      followBtn.addEventListener("click", async () => {
+        if (!cloud.getUser() || !cloud.getProfile()) {
+          closePublicProfileModal();
+          openAuthModal();
+          return;
+        }
+        followBtn.disabled = true;
+        try {
+          if (cloud.isFollowing(p.id)) {
+            await cloud.unfollowUser(p.id);
+            followBtn.textContent = "☆ Suivre";
+            followBtn.className = "btn btn-primary btn-sm";
+          } else {
+            await cloud.followUser(p.id);
+            followBtn.textContent = "★ Suivi";
+            followBtn.className = "btn btn-secondary btn-sm";
+          }
+          renderProfileFriends();
+          if (!$("leaderboardModal").classList.contains("hide")) renderLeaderboardView();
+        } catch (err) {
+          console.warn("Follow toggle error:", err);
+        } finally {
+          followBtn.disabled = false;
+        }
+      });
+    }
+  }
+
+  function closePublicProfileModal() {
+    closeModalEl($("publicProfileModal"));
+  }
+
+  /* -------------------- Admin Panel (Server-verified RPCs) -------------------- */
+  async function loadAnnouncement() {
+    const cloud = window.LouvreumCloud;
+    const el = $("announcementBanner");
+    if (!cloud || !cloud.isReady() || !el) return;
+    const msg = await cloud.getAnnouncement();
+    if (msg) {
+      el.textContent = `📣 ${msg}`;
+      el.classList.remove("hide");
+    } else {
+      el.textContent = "";
+      el.classList.add("hide");
+    }
+  }
+
+  async function refreshAdminOverview() {
+    const cloud = window.LouvreumCloud;
+    if (!cloud || !cloud.isAdmin()) return;
+    setModalMsg("adminMsg", "");
+    $("adminScoresList").innerHTML = '<div class="lb-empty" style="padding:10px">Chargement…</div>';
+    $("adminUsersList").innerHTML = '<div class="lb-empty" style="padding:10px">Chargement…</div>';
+    try {
+      const ov = await cloud.adminGetOverview(getDayInfo().key);
+      $("admUsers").textContent = (ov.total_users || 0).toLocaleString("fr-FR");
+      $("admToday").textContent = (ov.active_today || 0).toLocaleString("fr-FR");
+      $("adm7d").textContent = (ov.active_7d || 0).toLocaleString("fr-FR");
+      $("admScores").textContent = (ov.total_scores || 0).toLocaleString("fr-FR");
+      $("admTodayAvg").textContent = ov.active_today > 0
+        ? `Moyenne du défi d'aujourd'hui : ${(ov.avg_score_today || 0).toLocaleString("fr-FR")} pts`
+        : "Aucun score enregistré aujourd'hui pour le moment.";
+      $("adminAnnInput").value = ov.announcement || "";
+
+      const scores = Array.isArray(ov.recent_scores) ? ov.recent_scores : [];
+      $("adminScoresList").innerHTML = scores.length
+        ? scores.map((s) => `
+            <div class="admin-row">
+              <div class="admin-row-main">
+                <strong>${escapeHtml(s.username)} · ${(s.total_score || 0).toLocaleString("fr-FR")} pts</strong>
+                <span>${escapeHtml(formatDayKeyShort(s.day_key))} (🗺️ ${(s.geo_score || 0).toLocaleString("fr-FR")} · ⏳ ${(s.time_score || 0).toLocaleString("fr-FR")})</span>
+              </div>
+              <div class="admin-row-actions">
+                <button type="button" class="btn btn-ghost btn-xs" data-adm-del-score="${s.id}" data-armed="0">🗑️ Supprimer</button>
+              </div>
+            </div>
+          `).join("")
+        : '<div class="lb-empty" style="padding:10px">Aucun score.</div>';
+
+      $("adminScoresList").querySelectorAll("[data-adm-del-score]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (btn.dataset.armed !== "1") {
+            btn.dataset.armed = "1";
+            btn.textContent = "Confirmer ?";
+            btn.className = "btn btn-danger btn-xs";
+            return;
+          }
+          btn.disabled = true;
+          try {
+            await cloud.adminDeleteScore(Number(btn.dataset.admDelScore));
+            setModalMsg("adminMsg", "Score supprimé et profil recalculé.", "ok");
+            await refreshAdminOverview();
+          } catch (err) {
+            setModalMsg("adminMsg", err.message, "err");
+            btn.disabled = false;
+          }
+        });
+      });
+
+      const users = Array.isArray(ov.recent_profiles) ? ov.recent_profiles : [];
+      $("adminUsersList").innerHTML = users.length
+        ? users.map((u) => `
+            <div class="admin-row" data-adm-user-row="${escapeHtml(u.id)}">
+              <div class="admin-row-main">
+                <strong><button type="button" class="btn-link" data-adm-open-prof="${escapeHtml(u.id)}" style="font-size:12.5px;font-weight:700">${escapeHtml(u.username)}</button></strong>
+                <span>${u.games_played || 0} défi${(u.games_played || 0) > 1 ? "s" : ""} · 🔥 ${u.current_streak || 0} · record ${(u.best_score || 0).toLocaleString("fr-FR")}</span>
+              </div>
+              <div class="admin-row-actions">
+                <button type="button" class="btn btn-secondary btn-xs" data-adm-rename="${escapeHtml(u.id)}" data-cur-name="${escapeHtml(u.username)}">✏️ Renommer</button>
+              </div>
+            </div>
+          `).join("")
+        : '<div class="lb-empty" style="padding:10px">Aucun compte.</div>';
+
+      $("adminUsersList").querySelectorAll("[data-adm-open-prof]").forEach((btn) => {
+        btn.addEventListener("click", () => openPublicProfile(btn.dataset.admOpenProf));
+      });
+      $("adminUsersList").querySelectorAll("[data-adm-rename]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const row = btn.closest(".admin-row");
+          const uid = btn.dataset.admRename;
+          const cur = btn.dataset.curName || "";
+          if (!row || row.querySelector(".admin-inline-rename")) return;
+          const form = document.createElement("form");
+          form.className = "rename-row admin-inline-rename";
+          form.style.marginTop = "6px";
+          form.innerHTML = `
+            <input class="field-input field-input-sm" type="text" required minlength="2" maxlength="24" value="${escapeHtml(cur)}">
+            <button class="btn btn-primary btn-xs" type="submit">OK</button>
+            <button class="btn btn-ghost btn-xs" type="button">✕</button>
+          `;
+          form.querySelector("button[type='button']").addEventListener("click", () => form.remove());
+          form.addEventListener("submit", async (ev) => {
+            ev.preventDefault();
+            const val = form.querySelector("input").value;
+            try {
+              await cloud.adminRenameUser(uid, val);
+              setModalMsg("adminMsg", "Pseudo mis à jour par l'administrateur.", "ok");
+              await refreshAdminOverview();
+            } catch (err) {
+              setModalMsg("adminMsg", err.message, "err");
+            }
+          });
+          row.querySelector(".admin-row-main").appendChild(form);
+          form.querySelector("input").focus();
+        });
+      });
+    } catch (err) {
+      setModalMsg("adminMsg", err.message, "err");
+    }
+  }
+
+  function openAdminModal() {
+    if (!window.LouvreumCloud || !window.LouvreumCloud.isAdmin()) return;
+    closeAuthModal();
+    openModalEl($("adminModal"), $("btnCloseAdmin"));
+    refreshAdminOverview();
+  }
+
+  function closeAdminModal() {
+    closeModalEl($("adminModal"));
   }
 
   function setModalMsg(elId, text, type) {
@@ -1516,19 +2025,147 @@
       $("authModalTitle").textContent = "Nouveau mot de passe";
     } else if (user && profile) {
       $("authModalTitle").textContent = "Mon profil";
-      $("profileAvatar").textContent = (profile.username || "L").charAt(0).toUpperCase();
+      const av = avatarDisplay(profile);
+      $("profileAvatar").textContent = av.sym;
+      $("profileAvatar").style.background = av.color;
       $("profileName").textContent = profile.username;
+      $("profileBio").textContent = profile.bio || "";
+      $("profileBio").classList.toggle("hide", !profile.bio);
       $("profileEmail").textContent = user.email || "";
+      $("btnOpenAdmin").classList.toggle("hide", !(cloud && cloud.isAdmin()));
       $("profStreak").textContent = activeProfileStreak(profile);
       $("profBestStreak").textContent = profile.best_streak || 0;
       $("profBestScore").textContent = profile.best_score ? profile.best_score.toLocaleString("fr-FR") : "—";
       $("profGames").textContent = profile.games_played || 0;
       $("renameInput").value = profile.username;
+      $("bioInput").value = profile.bio || "";
+      selectedAvatarColor = av.color;
+      selectedAvatarIcon = profile.avatar_icon || "";
+      renderAvatarPickers();
+      renderProfileFriends();
     } else if (user && !profile) {
       $("authModalTitle").textContent = "Choisissez votre pseudo";
     } else {
       $("authModalTitle").textContent = "Compte Louvreum";
     }
+  }
+
+  function renderAvatarPickers() {
+    const colorWrap = $("avatarColorPicker");
+    const iconWrap = $("avatarIconPicker");
+    if (!colorWrap || !iconWrap) return;
+    colorWrap.innerHTML = AVATAR_COLORS.map((hex) =>
+      `<button type="button" class="color-swatch${hex === selectedAvatarColor ? " active" : ""}" style="background:${hex}" data-av-color="${hex}" aria-label="Couleur ${hex}"></button>`
+    ).join("");
+    iconWrap.innerHTML = AVATAR_ICONS.map((ico) =>
+      `<button type="button" class="icon-swatch${ico === selectedAvatarIcon ? " active" : ""}" data-av-icon="${escapeHtml(ico)}" title="${ico ? "Icône " + ico : "Initiale du pseudo"}">${ico ? escapeHtml(ico) : "Aa"}</button>`
+    ).join("");
+    colorWrap.querySelectorAll("[data-av-color]").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedAvatarColor = b.dataset.avColor;
+        $("profileAvatar").style.background = selectedAvatarColor;
+        renderAvatarPickers();
+      });
+    });
+    iconWrap.querySelectorAll("[data-av-icon]").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedAvatarIcon = b.dataset.avIcon;
+        const prof = window.LouvreumCloud?.getProfile();
+        $("profileAvatar").textContent = selectedAvatarIcon || (prof?.username || "L").charAt(0).toUpperCase();
+        renderAvatarPickers();
+      });
+    });
+  }
+
+  function renderProfileFriends() {
+    const cloud = window.LouvreumCloud;
+    const listEl = $("profileFriendsList");
+    const metaEl = $("profileFriendsMeta");
+    if (!cloud || !listEl) return;
+    const friends = cloud.getFollowing();
+    if (metaEl) metaEl.textContent = friends.length ? `${friends.length} suivi${friends.length > 1 ? "s" : ""}` : "";
+    if (!friends.length) {
+      listEl.innerHTML = '<div class="lb-empty" style="padding:8px;font-size:12.5px">Aucun ami suivi pour le moment. Recherchez un pseudo ci-dessus ou cliquez sur un joueur au classement !</div>';
+      return;
+    }
+    listEl.innerHTML = friends
+      .map((f) => {
+        const av = avatarDisplay(f);
+        const st = activeProfileStreak(f);
+        return `
+          <div class="friend-item">
+            <button type="button" class="friend-open-btn" data-friend-open="${escapeHtml(f.id)}">
+              <span class="lb-avatar" style="background:${av.color}" aria-hidden="true">${escapeHtml(av.sym)}</span>
+              <span class="friend-name">${escapeHtml(f.username)}</span>
+              ${st > 0 ? `<span class="friend-meta">🔥 ${st}</span>` : ""}
+              ${f.best_score ? `<span class="friend-meta">· ${f.best_score.toLocaleString("fr-FR")}</span>` : ""}
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" data-friend-unfollow="${escapeHtml(f.id)}" title="Ne plus suivre" aria-label="Ne plus suivre ${escapeHtml(f.username)}">✕</button>
+          </div>
+        `;
+      })
+      .join("");
+    listEl.querySelectorAll("[data-friend-open]").forEach((b) => {
+      b.addEventListener("click", () => openPublicProfile(b.dataset.friendOpen));
+    });
+    listEl.querySelectorAll("[data-friend-unfollow]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          await cloud.unfollowUser(b.dataset.friendUnfollow);
+          renderProfileFriends();
+        } catch (err) {
+          setModalMsg("profileMsg", err.message, "err");
+        }
+      });
+    });
+  }
+
+  function renderProfileAdvancedAndBadges(profile, rows) {
+    const advBox = $("profileAdvancedBox");
+    const badgesBox = $("profileBadgesBox");
+    if (!advBox || !badgesBox) return;
+    const det = computeDetailedStats(profile, rows);
+
+    if (det.gamesCount > 0) {
+      $("profileStylePill").textContent = det.styleLabel;
+      $("profileAdvGrid").innerHTML = `
+        <div class="adv-chip"><strong>${det.avgTotal.toLocaleString("fr-FR")}</strong><span>moyenne / 50k</span></div>
+        <div class="adv-chip"><strong>${det.avgDistKm !== null ? det.avgDistKm.toLocaleString("fr-FR") + " km" : "—"}</strong><span>écart moyen lieu</span></div>
+        <div class="adv-chip"><strong>${det.avgCentDiff !== null ? det.avgCentDiff + " s." : "—"}</strong><span>écart moyen temps</span></div>
+      `;
+      $("profileRatioWrap").innerHTML = `
+        <div class="ratio-bar-labels">
+          <span>🗺️ Lieu (${det.geoPct} %)</span>
+          <span>⏳ Époque (${det.timePct} %)</span>
+        </div>
+        <div class="ratio-bar-track">
+          <div class="ratio-geo" style="width:${det.geoPct}%"></div>
+          <div class="ratio-time" style="width:${det.timePct}%"></div>
+        </div>
+      `;
+      const spark = buildSparklineSvg(rows);
+      $("profileSparklineWrap").classList.toggle("hide", !spark);
+      $("profileSparkline").innerHTML = spark;
+      advBox.classList.remove("hide");
+    } else {
+      advBox.classList.add("hide");
+    }
+
+    const unlockedCount = det.badges.filter((b) => b.ok).length;
+    $("profileBadgesMeta").textContent = `${unlockedCount}/${det.badges.length} débloqué${unlockedCount > 1 ? "s" : ""}`;
+    $("profileBadgesGrid").innerHTML = det.badges
+      .map((b) => `
+        <div class="badge-chip ${b.ok ? "unlocked" : "locked"}" title="${escapeHtml(b.desc)}">
+          <span class="badge-ico" aria-hidden="true">${b.ico}</span>
+          <div class="badge-txt">
+            <strong>${escapeHtml(b.title)}</strong>
+            <span>${escapeHtml(b.desc)}</span>
+          </div>
+        </div>
+      `)
+      .join("");
+    badgesBox.classList.remove("hide");
   }
 
   function formatDayKeyShort(dayKey) {
@@ -1619,6 +2256,7 @@
     // Ignore stale response if user signed out or switched mid-request
     if (!cloud.getUser() || cloud.getUser().id !== userId) return;
     profileHistoryCache = new Map(rows.map((r) => [r.day_key, r]));
+    renderProfileAdvancedAndBadges(cloud.getProfile(), rows);
     renderProfileMastery(rows);
     if (!rows.length) {
       listEl.innerHTML = '<div class="lb-empty" style="padding:10px">Aucun défi du jour enregistré pour le moment.</div>';
@@ -1762,15 +2400,191 @@
   }
 
   /* -------------------- Lightbox & Modals -------------------- */
+  function openLightboxWith(imgUrl, caption) {
+    if (!imgUrl) return;
+    $("lightboxImg").src = imgUrl;
+    $("lightboxMat").textContent = caption || "";
+    openModalEl($("lightboxModal"), $("btnCloseLightbox"));
+  }
+
   function openLightbox() {
     if (!currentImgUrl) return;
-    $("lightboxImg").src = currentImgUrl;
-    $("lightboxMat").textContent = $("materialsText").textContent;
-    openModalEl($("lightboxModal"), $("btnCloseLightbox"));
+    openLightboxWith(currentImgUrl, $("materialsText").textContent);
   }
 
   function closeLightbox() {
     closeModalEl($("lightboxModal"));
+  }
+
+  /* -------------------- Explore Palace Mode -------------------- */
+  let exploreMapWidget = null;
+  let exploreZoneSelected = null; // { floor, zoneId, zoneName, wing, rooms }
+
+  function normSearch(s) {
+    return String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function getFilteredExploreWorks() {
+    const q = normSearch($("exploreSearch").value);
+    const dept = $("exploreDeptFilter").value;
+    return PALACE_ARTWORKS.filter((w) => {
+      if (dept && w.dept !== dept) return false;
+      if (!q) return true;
+      const hay = normSearch(`${w.t} ${w.a} ${w.dept} ${w.mat} ${w.p} ${w.d} ${w.rm}`);
+      return hay.includes(q);
+    });
+  }
+
+  function renderExploreGallery(filteredWorks) {
+    const listEl = $("exploreWorksList");
+    const titleEl = $("exploreZoneTitle");
+    const metaEl = $("exploreZoneMeta");
+    if (!listEl) return;
+
+    if (!exploreZoneSelected) {
+      titleEl.textContent = "Sélectionnez un secteur sur le plan";
+      metaEl.textContent = "";
+      listEl.innerHTML = '<div class="lb-empty">Cliquez sur un secteur clair du plan pour afficher ses œuvres exposées.</div>';
+      return;
+    }
+
+    const z = exploreZoneSelected;
+    const worksInZone = filteredWorks
+      .filter((w) => w._room && w._room.zoneId === z.zoneId)
+      .sort((a, b) => (a._room.roomNum - b._room.roomNum) || a.t.localeCompare(b.t, "fr"));
+
+    titleEl.textContent = z.zoneName;
+    const flLabel = window.LouvrePlan ? window.LouvrePlan.floorLabel(z.floor) : `Niveau ${z.floor}`;
+    metaEl.textContent = `${flLabel}${z.rooms ? ` · Salles ${z.rooms}` : ""} · ${worksInZone.length} œuvre${worksInZone.length > 1 ? "s" : ""}`;
+
+    if (!worksInZone.length) {
+      listEl.innerHTML = '<div class="lb-empty">Aucune œuvre ne correspond à votre filtre dans ce secteur. Cliquez sur un secteur avec une pastille non nulle.</div>';
+      return;
+    }
+
+    // Group works by exact Louvre room number
+    const byRoom = new Map();
+    for (const w of worksInZone) {
+      const rn = w._room.roomNum;
+      const arr = byRoom.get(rn) || [];
+      arr.push(w);
+      byRoom.set(rn, arr);
+    }
+
+    const groupsHtml = [...byRoom.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([roomNum, items]) => {
+        const cards = items
+          .map((w) => {
+            const meta = DEPT_META[w.dept] || { short: w.dept, icon: "🏛️" };
+            return `
+              <article class="explore-work-card">
+                <button type="button" class="explore-work-thumb-btn" data-explore-zoom="${escapeHtml(w.id)}" title="Agrandir la photographie">
+                  <img src="${w.img}" alt="${escapeHtml(w.t)}" loading="lazy" referrerpolicy="no-referrer">
+                </button>
+                <div class="explore-work-info">
+                  <div class="explore-work-title">${escapeHtml(w.t)}</div>
+                  ${w.a ? `<div class="explore-work-artist">${escapeHtml(w.a)}</div>` : ""}
+                  <div class="explore-work-meta">${meta.icon} ${escapeHtml(meta.short)} · ${escapeHtml(w.p)} · ${escapeHtml(w.d)}</div>
+                  <div class="explore-work-mat">${escapeHtml(w.mat || "")}</div>
+                  <div class="explore-work-actions">
+                    <button type="button" class="btn-link" data-explore-zoom="${escapeHtml(w.id)}" style="font-size:12px">🔍 Agrandir</button>
+                    <a href="${w.url}" target="_blank" rel="noopener">Notice Louvre ↗</a>
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join("");
+        return `
+          <div class="explore-room-group">
+            <div class="explore-room-title">Salle ${roomNum} · ${items.length} œuvre${items.length > 1 ? "s" : ""}</div>
+            ${cards}
+          </div>
+        `;
+      })
+      .join("");
+
+    listEl.innerHTML = groupsHtml;
+    listEl.querySelectorAll("[data-explore-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const w = ARTWORK_BY_ID.get(btn.dataset.exploreZoom);
+        if (!w) return;
+        const caption = `${w.t}${w.a ? " — " + w.a : ""} · ${w.rm} · ${w.p}, ${w.d} (${w.mat || "matériaux non précisés"})`;
+        openLightboxWith(w.img, caption);
+      });
+    });
+  }
+
+  function updateExploreState(autoJumpIfEmpty = false) {
+    const filtered = getFilteredExploreWorks();
+    const counts = {};
+    for (const w of filtered) {
+      if (w._room) counts[w._room.zoneId] = (counts[w._room.zoneId] || 0) + 1;
+    }
+    const activeSectors = Object.keys(counts).length;
+    const isFiltered = Boolean($("exploreSearch").value.trim() || $("exploreDeptFilter").value);
+    $("exploreSummary").textContent = isFiltered
+      ? `${filtered.length} œuvre${filtered.length > 1 ? "s" : ""} correspondante${filtered.length > 1 ? "s" : ""} dans ${activeSectors} secteur${activeSectors > 1 ? "s" : ""} (sur ${PALACE_ARTWORKS.length} exposées)`
+      : `${PALACE_ARTWORKS.length} œuvres exposées · 35 secteurs sur 4 niveaux · cliquez sur une salle pour explorer`;
+
+    if (exploreMapWidget) {
+      exploreMapWidget.setZoneCounts(counts);
+    }
+
+    if (autoJumpIfEmpty && exploreZoneSelected && !(counts[exploreZoneSelected.zoneId] > 0) && filtered.length > 0) {
+      const first = filtered[0]._room;
+      if (first && exploreMapWidget) {
+        exploreMapWidget.selectZone(first.floor, first.zoneId, true);
+        return;
+      }
+    }
+    renderExploreGallery(filtered);
+  }
+
+  function openExplorePalace() {
+    if (!window.LouvrePlan || !PALACE_ARTWORKS.length) return;
+
+    // Populate department filter select once
+    const sel = $("exploreDeptFilter");
+    if (sel.options.length <= 1) {
+      const deptCnt = new Map();
+      for (const w of PALACE_ARTWORKS) {
+        deptCnt.set(w.dept, (deptCnt.get(w.dept) || 0) + 1);
+      }
+      const ordered = [...deptCnt.entries()].sort((a, b) => b[1] - a[1]);
+      sel.innerHTML = `<option value="">Tous les départements (${PALACE_ARTWORKS.length})</option>` +
+        ordered
+          .map(([d, c]) => `<option value="${escapeHtml(d)}">${escapeHtml(deptShortName(d))} (${c})</option>`)
+          .join("");
+    }
+
+    $("exploreSearch").value = "";
+    sel.value = "";
+
+    if (!exploreMapWidget) {
+      exploreMapWidget = window.LouvrePlan.createLouvreMap(
+        $("exploreLouvrePlan"),
+        (zoneGuess) => {
+          exploreZoneSelected = zoneGuess;
+          renderExploreGallery(getFilteredExploreWorks());
+        },
+        { explore: true, defaultReperes: true }
+      );
+    }
+
+    $("topbarProgress").textContent = "Explorer le Palais";
+    showView("explore");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    // Pre-select iconic Salle des États (Floor 1) on first visit so gallery is immediately rich
+    const initTarget = exploreZoneSelected || { floor: 1, zoneId: "d-etats" };
+    updateExploreState(false);
+    exploreMapWidget.selectZone(initTarget.floor, initTarget.zoneId, true);
   }
 
   function openFreeModeModal() {
@@ -1825,6 +2639,15 @@
     $("btnPlayFree").addEventListener("click", openFreeModeModal);
     $("btnPlayVisitor").addEventListener("click", () => startGame("visitor"));
     $("btnPlayCurator").addEventListener("click", () => startGame("curator"));
+    $("btnExplorePalace").addEventListener("click", openExplorePalace);
+    $("btnExploreHome").addEventListener("click", renderIntro);
+    $("btnExploreToQuiz").addEventListener("click", () => startGame("visitor"));
+    let exploreSearchTimer = null;
+    $("exploreSearch").addEventListener("input", () => {
+      clearTimeout(exploreSearchTimer);
+      exploreSearchTimer = setTimeout(() => updateExploreState(true), 160);
+    });
+    $("exploreDeptFilter").addEventListener("change", () => updateExploreState(true));
     $("btnPlayAgainFree").addEventListener("click", () => {
       if (mode === "free") startGame("free", freeDept);
       else if (mode === "daily") openFreeModeModal();
@@ -2072,6 +2895,132 @@
       }
     });
 
+    $("formProfileCustom").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnSaveCustom");
+      btn.disabled = true;
+      setModalMsg("profileMsg", "");
+      try {
+        await window.LouvreumCloud.updateProfileCustomization({
+          avatar_color: selectedAvatarColor,
+          avatar_icon: selectedAvatarIcon,
+          bio: $("bioInput").value,
+        });
+        setModalMsg("profileMsg", "Personnalisation enregistrée !", "ok");
+        updateAccountUI();
+      } catch (err) {
+        setModalMsg("profileMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Leaderboard scope switch (All vs Friends)
+    $("btnLbScopeAll").addEventListener("click", () => {
+      lbScope = "all";
+      renderLeaderboardView();
+    });
+    $("btnLbScopeFriends").addEventListener("click", () => {
+      lbScope = "friends";
+      renderLeaderboardView();
+    });
+
+    // Public profile modal close
+    $("btnClosePublicProfile").addEventListener("click", closePublicProfileModal);
+    $("publicProfileModal").addEventListener("click", (e) => {
+      if (e.target === $("publicProfileModal")) closePublicProfileModal();
+    });
+
+    // Friend search inside Mon profil
+    let friendSearchTimer = null;
+    $("friendSearchInput").addEventListener("input", () => {
+      const q = $("friendSearchInput").value.trim();
+      const resBox = $("friendSearchResults");
+      clearTimeout(friendSearchTimer);
+      if (q.length < 2) {
+        resBox.classList.add("hide");
+        resBox.innerHTML = "";
+        return;
+      }
+      friendSearchTimer = setTimeout(async () => {
+        const cloud = window.LouvreumCloud;
+        if (!cloud || !cloud.isReady()) return;
+        const hits = await cloud.searchProfiles(q);
+        const me = cloud.getUser();
+        const filtered = hits.filter((h) => !me || h.id !== me.id);
+        if (!filtered.length) {
+          resBox.innerHTML = '<div class="muted" style="font-size:12px;text-align:center">Aucun joueur trouvé.</div>';
+          resBox.classList.remove("hide");
+          return;
+        }
+        resBox.innerHTML = filtered
+          .map((h) => {
+            const av = avatarDisplay(h);
+            const fol = cloud.isFollowing(h.id);
+            return `
+              <div class="friend-item" style="background:var(--surface)">
+                <button type="button" class="friend-open-btn" data-search-open="${escapeHtml(h.id)}">
+                  <span class="lb-avatar" style="background:${av.color}" aria-hidden="true">${escapeHtml(av.sym)}</span>
+                  <span class="friend-name">${escapeHtml(h.username)}</span>
+                </button>
+                <button type="button" class="btn ${fol ? "btn-secondary" : "btn-primary"} btn-xs" data-search-follow="${escapeHtml(h.id)}">${fol ? "★ Suivi" : "+ Suivre"}</button>
+              </div>
+            `;
+          })
+          .join("");
+        resBox.querySelectorAll("[data-search-open]").forEach((b) => {
+          b.addEventListener("click", () => openPublicProfile(b.dataset.searchOpen));
+        });
+        resBox.querySelectorAll("[data-search-follow]").forEach((b) => {
+          b.addEventListener("click", async () => {
+            const tid = b.dataset.searchFollow;
+            b.disabled = true;
+            try {
+              if (cloud.isFollowing(tid)) {
+                await cloud.unfollowUser(tid);
+                b.textContent = "+ Suivre";
+                b.className = "btn btn-primary btn-xs";
+              } else {
+                await cloud.followUser(tid);
+                b.textContent = "★ Suivi";
+                b.className = "btn btn-secondary btn-xs";
+              }
+              renderProfileFriends();
+            } catch (err) {
+              setModalMsg("profileMsg", err.message, "err");
+            } finally {
+              b.disabled = false;
+            }
+          });
+        });
+        resBox.classList.remove("hide");
+      }, 260);
+    });
+
+    // Admin panel wiring
+    $("btnOpenAdmin").addEventListener("click", openAdminModal);
+    $("btnCloseAdmin").addEventListener("click", closeAdminModal);
+    $("adminModal").addEventListener("click", (e) => {
+      if (e.target === $("adminModal")) closeAdminModal();
+    });
+    $("btnAdminRefresh").addEventListener("click", refreshAdminOverview);
+    $("formAdminAnnouncement").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("btnAdminSaveAnn");
+      btn.disabled = true;
+      setModalMsg("adminMsg", "");
+      try {
+        const msg = $("adminAnnInput").value.trim();
+        await window.LouvreumCloud.adminSetAnnouncement(msg);
+        await loadAnnouncement();
+        setModalMsg("adminMsg", msg ? "Annonce publiée sur l'accueil !" : "Annonce masquée.", "ok");
+      } catch (err) {
+        setModalMsg("adminMsg", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     $("btnSignOut").addEventListener("click", async () => {
       await window.LouvreumCloud.signOut();
       cloudTodayRecord = null;
@@ -2159,6 +3108,8 @@
       if (e.key === "Escape") {
         closeLightbox();
         closeHelpModal();
+        closePublicProfileModal();
+        closeAdminModal();
         closeAuthModal();
         closeLeaderboardModal();
         closeFreeModeModal();
@@ -2166,14 +3117,7 @@
         return;
       }
       if ($("viewGame").classList.contains("hide")) return;
-      const modalOpen =
-        !$("lightboxModal").classList.contains("hide") ||
-        !$("helpModal").classList.contains("hide") ||
-        !$("authModal").classList.contains("hide") ||
-        !$("leaderboardModal").classList.contains("hide") ||
-        !$("freeModeModal").classList.contains("hide") ||
-        !$("privacyModal").classList.contains("hide");
-      if (modalOpen) return;
+      if (isAnyModalOpen()) return;
 
       if (e.key === "Enter") {
         const readyToSubmit =
@@ -2231,7 +3175,7 @@
           if (!$("viewIntro").classList.contains("hide")) renderIntro();
         }
       });
-      window.LouvreumCloud.init();
+      window.LouvreumCloud.init().then(() => loadAnnouncement());
     }
   }
 

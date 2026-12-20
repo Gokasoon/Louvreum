@@ -214,15 +214,22 @@
     };
   }
 
+  let widgetSeq = 0;
+
   /* -------------------- Interactive SVG Sector Widget (Mockup A) -------------------- */
-  function createLouvreMap(containerEl, onGuessCallback) {
+  function createLouvreMap(containerEl, onGuessCallback, options = {}) {
+    const isExplore = Boolean(options.explore);
+    const hatchId = `lpHatchClosed_${++widgetSeq}`;
     let activeFloor = 0;
     let enabled = true;
-    let guess = null;   // { wing, floor, zoneId, zoneName, x, y }
+    let guess = null;   // { wing, floor, zoneId, zoneName, rooms, x, y }
     let target = null;  // parsed room object
-    let showReperes = (() => {
-      try { return localStorage.getItem("louvreum:reperes") === "1"; } catch { return false; }
-    })();
+    let zoneCounts = options.zoneCounts || null; // optional { zoneId: number } for explore mode
+    let showReperes = isExplore
+      ? (options.defaultReperes !== undefined ? Boolean(options.defaultReperes) : true)
+      : (() => {
+          try { return localStorage.getItem("louvreum:reperes") === "1"; } catch { return false; }
+        })();
     let toastTimer = null;
 
     const root = document.createElement("div");
@@ -262,7 +269,9 @@
     repBtn.innerHTML = '<span class="reperes-dot" aria-hidden="true"></span>Repères';
     repBtn.addEventListener("click", () => {
       showReperes = !showReperes;
-      try { localStorage.setItem("louvreum:reperes", showReperes ? "1" : "0"); } catch { /* ignore */ }
+      if (!isExplore) {
+        try { localStorage.setItem("louvreum:reperes", showReperes ? "1" : "0"); } catch { /* ignore */ }
+      }
       updateReperesBtn();
       renderSvg();
     });
@@ -321,6 +330,12 @@
         btn.setAttribute("aria-selected", String(id === activeFloor));
         btn.classList.toggle("has-guess", Boolean(guess && guess.floor === id));
         btn.classList.toggle("has-target", Boolean(target && target.floor === id));
+        if (isExplore && zoneCounts) {
+          const flZones = FLOOR_DATA[String(id)]?.zones || [];
+          const flSum = flZones.reduce((sum, z) => sum + (zoneCounts[z.id] || 0), 0);
+          btn.textContent = flSum > 0 ? `Niv. ${id} (${flSum})` : `Niv. ${id}`;
+          btn.classList.toggle("is-empty-floor", flSum === 0);
+        }
       });
       const fd = FLOOR_DATA[String(activeFloor)];
       contextBar.textContent = `${floorLabel(activeFloor)} · ${fd.shortDesc}`;
@@ -330,34 +345,55 @@
       const fd = FLOOR_DATA[String(activeFloor)];
 
       const closedMarkup = fd.closed.map((c) => `
-        <path d="${c.d}" class="lp-closed-shape" data-closed-msg="${c.msg.replace(/"/g, "&quot;")}"></path>
+        <path d="${c.d}" class="lp-closed-shape" style="fill:url(#${hatchId})" data-closed-msg="${c.msg.replace(/"/g, "&quot;")}"></path>
       `).join("");
 
       const openMarkup = fd.zones.map((z) => {
         const isSel = Boolean(guess && guess.floor === activeFloor && guess.zoneId === z.id);
         const isTarget = Boolean(target && target.floor === activeFloor && target.zoneId === z.id);
+        const cnt = isExplore && zoneCounts ? (zoneCounts[z.id] || 0) : null;
+        const isDimmed = cnt !== null && cnt === 0;
         const cls = [
           "lp-sector",
           isSel ? "is-selected" : "",
           isTarget ? "is-target" : "",
+          isDimmed ? "is-dimmed" : "",
           !enabled ? "is-locked" : "",
         ].filter(Boolean).join(" ");
-        const ariaLbl = `${z.name} (salles ${z.rooms})`.replace(/"/g, "&quot;");
+        const cntSuffix = cnt !== null ? ` — ${cnt} œuvre${cnt > 1 ? "s" : ""}` : "";
+        const ariaLbl = `${z.name} (salles ${z.rooms})${cntSuffix}`.replace(/"/g, "&quot;");
         const kbdAttrs = enabled
           ? ` tabindex="0" role="button" aria-label="${ariaLbl}" aria-pressed="${isSel}"`
           : ` aria-label="${ariaLbl}"`;
         return `<path d="${z.d}" fill-rule="evenodd" class="${cls}" data-zone="${z.id}"${kbdAttrs}></path>`;
       }).join("");
 
-      // Optional Repères overlay (OFF by default)
+      // Optional Repères overlay (OFF by default in quiz, ON by default in explore)
       const reperesMarkup = showReperes ? `
         <g class="lp-reperes-layer">
           <text x="245" y="18" text-anchor="middle" class="lp-wing-lbl">AILE RICHELIEU</text>
           <text x="514" y="18" text-anchor="middle" class="lp-wing-lbl">AILE SULLY</text>
           <text x="290" y="286" text-anchor="middle" class="lp-wing-lbl">AILE DENON</text>
-          ${fd.zones.map((z) => `
+          ${!isExplore ? fd.zones.map((z) => `
             <text x="${z.cx}" y="${z.cy + 4}" text-anchor="middle" class="lp-room-num">${z.rooms}</text>
-          `).join("")}
+          `).join("") : ""}
+        </g>
+      ` : "";
+
+      // Explore mode count badges on each sector
+      const countBadgesMarkup = isExplore && zoneCounts ? `
+        <g class="lp-counts-layer" pointer-events="none">
+          ${fd.zones.map((z) => {
+            const cnt = zoneCounts[z.id] || 0;
+            const isSel = Boolean(guess && guess.floor === activeFloor && guess.zoneId === z.id);
+            const r = cnt >= 10 ? 11.5 : 10;
+            return `
+              <g class="lp-count-badge${cnt === 0 ? " is-zero" : ""}${isSel ? " is-sel" : ""}">
+                <circle cx="${z.cx}" cy="${z.cy}" r="${r}"></circle>
+                <text x="${z.cx}" y="${z.cy + 3.5}" text-anchor="middle">${cnt}</text>
+              </g>
+            `;
+          }).join("")}
         </g>
       ` : "";
 
@@ -383,33 +419,35 @@
         ? `<text x="295" y="236" text-anchor="middle" class="lp-closed-lbl">Aile Denon — pas de niveau 2</text>`
         : "";
 
-      // Pins & dashed link on selection / reveal
+      // Pins & dashed link on selection / reveal (quiz mode only)
       let markers = "";
-      if (guess && target) {
-        markers += `<line x1="${guess.x}" y1="${guess.y}" x2="${target.x}" y2="${target.y}" stroke="#9c331c" stroke-width="2.2" stroke-dasharray="6 5" opacity="0.85" pointer-events="none"></line>`;
-      }
-      if (guess && (guess.floor === activeFloor || target)) {
-        const sameFloor = guess.floor === activeFloor;
-        markers += `<circle cx="${guess.x}" cy="${guess.y}" r="7.5" fill="#9c331c" stroke="#fff" stroke-width="2.5" opacity="${sameFloor ? "1" : "0.55"}" pointer-events="none"></circle>`;
-        if (!sameFloor) {
-          markers += `<text x="${guess.x}" y="${guess.y - 12}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9c331c" pointer-events="none">Vous (Niv. ${guess.floor})</text>`;
+      if (!isExplore) {
+        if (guess && target) {
+          markers += `<line x1="${guess.x}" y1="${guess.y}" x2="${target.x}" y2="${target.y}" stroke="#9c331c" stroke-width="2.2" stroke-dasharray="6 5" opacity="0.85" pointer-events="none"></line>`;
         }
-      }
-      if (target && target.floor === activeFloor) {
-        const tx = Math.max(105, Math.min(535, target.x));
-        const ty = target.y < 60 ? target.y + 24 : target.y - 20;
-        const estW = Math.max(145, target.label.length * 6.5 + 18);
-        markers += `
-          <circle cx="${target.x}" cy="${target.y}" r="8.5" fill="#1f7a43" stroke="#fff" stroke-width="2.6" pointer-events="none"></circle>
-          <rect x="${(tx - estW / 2).toFixed(1)}" y="${(ty - 13).toFixed(1)}" width="${estW.toFixed(1)}" height="21" rx="5" fill="#1f7a43" pointer-events="none"></rect>
-          <text x="${tx.toFixed(1)}" y="${(ty + 1).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff" pointer-events="none">${target.label}</text>
-        `;
+        if (guess && (guess.floor === activeFloor || target)) {
+          const sameFloor = guess.floor === activeFloor;
+          markers += `<circle cx="${guess.x}" cy="${guess.y}" r="7.5" fill="#9c331c" stroke="#fff" stroke-width="2.5" opacity="${sameFloor ? "1" : "0.55"}" pointer-events="none"></circle>`;
+          if (!sameFloor) {
+            markers += `<text x="${guess.x}" y="${guess.y - 12}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9c331c" pointer-events="none">Vous (Niv. ${guess.floor})</text>`;
+          }
+        }
+        if (target && target.floor === activeFloor) {
+          const tx = Math.max(105, Math.min(535, target.x));
+          const ty = target.y < 60 ? target.y + 24 : target.y - 20;
+          const estW = Math.max(145, target.label.length * 6.5 + 18);
+          markers += `
+            <circle cx="${target.x}" cy="${target.y}" r="8.5" fill="#1f7a43" stroke="#fff" stroke-width="2.6" pointer-events="none"></circle>
+            <rect x="${(tx - estW / 2).toFixed(1)}" y="${(ty - 13).toFixed(1)}" width="${estW.toFixed(1)}" height="21" rx="5" fill="#1f7a43" pointer-events="none"></rect>
+            <text x="${tx.toFixed(1)}" y="${(ty + 1).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff" pointer-events="none">${target.label}</text>
+          `;
+        }
       }
 
       svgWrap.innerHTML = `
         <svg viewBox="0 0 640 340" class="louvre-svg" role="img" aria-label="Plan architectural interactif du Palais du Louvre">
           <defs>
-            <pattern id="lpHatchClosed" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <pattern id="${hatchId}" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="9" height="9" class="lp-hatch-bg"></rect>
               <line x1="0" y1="0" x2="0" y2="9" class="lp-hatch-line" stroke-width="2.4"></line>
             </pattern>
@@ -428,7 +466,7 @@
           </g>
 
           <!-- Cour Carrée (always exterior / closed) -->
-          <rect x="472" y="74" width="84" height="148" class="lp-closed-shape" data-closed-msg="Cour Carrée (cour extérieure non cliquable)"></rect>
+          <rect x="472" y="74" width="84" height="148" class="lp-closed-shape" style="fill:url(#${hatchId})" data-closed-msg="Cour Carrée (cour extérieure non cliquable)"></rect>
           <text x="514" y="152" text-anchor="middle" class="lp-sub-lbl">Cour Carrée</text>
 
           <!-- Non-clickable closed / hatched zones for this floor -->
@@ -443,6 +481,9 @@
 
           <!-- Discreet optional Repères -->
           ${reperesMarkup}
+
+          <!-- Explore count badges -->
+          ${countBadgesMarkup}
 
           <!-- Pins & reveal -->
           ${markers}
@@ -460,6 +501,7 @@
           floor: activeFloor,
           zoneId: z.id,
           zoneName: z.name,
+          rooms: z.rooms,
           x: z.cx,
           y: z.cy,
         };
@@ -518,9 +560,47 @@
         hideToast();
         setFloor(parsedTarget.floor);
       },
+      setZoneCounts(countsObj) {
+        zoneCounts = countsObj || null;
+        updateFloorTabs();
+        renderSvg();
+      },
+      selectZone(floor, zoneId, triggerCallback = true) {
+        const z = getZone(floor, zoneId);
+        if (!z) return false;
+        activeFloor = floor;
+        guess = {
+          wing: z.wing,
+          floor,
+          zoneId: z.id,
+          zoneName: z.name,
+          rooms: z.rooms,
+          x: z.cx,
+          y: z.cy,
+        };
+        hideToast();
+        updateFloorTabs();
+        renderSvg();
+        if (triggerCallback && typeof onGuessCallback === "function") {
+          onGuessCallback({ ...guess });
+        }
+        return true;
+      },
       getGuess: () => (guess ? { ...guess } : null),
       setFloor,
     };
+  }
+
+  function getAllZones() {
+    const out = [];
+    for (const fl of [-1, 0, 1, 2]) {
+      const fd = FLOOR_DATA[String(fl)];
+      if (!fd) continue;
+      for (const z of fd.zones) {
+        out.push({ floor: fl, id: z.id, wing: z.wing, name: z.name, rooms: z.rooms });
+      }
+    }
+    return out;
   }
 
   window.LouvrePlan = {
@@ -528,5 +608,6 @@
     floorLabel,
     calcLouvreScore,
     createLouvreMap,
+    getAllZones,
   };
 })();

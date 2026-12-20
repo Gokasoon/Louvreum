@@ -9,10 +9,16 @@
   const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_A7ulK7IylVlBToaZQzXEXQ_6952nLSd";
   const PROD_REDIRECT_URL = "https://louvreum.netlify.app/";
 
+  const PROFILE_COLS =
+    "id, username, current_streak, best_streak, best_score, games_played, last_daily_key, avatar_color, avatar_icon, bio";
+
   const state = {
     client: null,
     user: null,
     profile: null,
+    isAdmin: false,
+    followingIds: new Set(),
+    followingProfiles: [],
     recoveryMode: false,
     listeners: new Set(),
   };
@@ -28,6 +34,8 @@
     const snapshot = {
       user: state.user,
       profile: state.profile,
+      isAdmin: state.isAdmin,
+      followingCount: state.followingIds.size,
       recoveryMode: state.recoveryMode,
       ready: Boolean(state.client),
     };
@@ -63,21 +71,61 @@
     return msg;
   }
 
+  async function refreshFollows() {
+    if (!state.client || !state.user) {
+      state.followingIds = new Set();
+      state.followingProfiles = [];
+      return [];
+    }
+    const { data, error } = await state.client
+      .from("follows")
+      .select(`following_id, created_at, profiles!follows_following_id_fkey(${PROFILE_COLS})`)
+      .eq("follower_id", state.user.id)
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.warn("Supabase follows fetch error:", error);
+      return state.followingProfiles;
+    }
+    const list = (data || [])
+      .map((r) => r.profiles)
+      .filter(Boolean);
+    state.followingIds = new Set(list.map((p) => p.id));
+    state.followingProfiles = list;
+    return list;
+  }
+
   async function refreshProfile() {
     if (!state.client || !state.user) {
       state.profile = null;
+      state.isAdmin = false;
+      state.followingIds = new Set();
+      state.followingProfiles = [];
       return null;
     }
-    const { data, error } = await state.client
-      .from("profiles")
-      .select("id, username, current_streak, best_streak, best_score, games_played, last_daily_key")
-      .eq("id", state.user.id)
-      .maybeSingle();
-    if (error) {
-      console.warn("Supabase profile fetch error:", error);
-      return state.profile;
+    const [profRes, adminRes] = await Promise.all([
+      state.client
+        .from("profiles")
+        .select(PROFILE_COLS)
+        .eq("id", state.user.id)
+        .maybeSingle(),
+      state.client
+        .from("app_admins")
+        .select("user_id")
+        .eq("user_id", state.user.id)
+        .maybeSingle(),
+    ]);
+    if (profRes.error) {
+      console.warn("Supabase profile fetch error:", profRes.error);
+    } else {
+      state.profile = profRes.data || null;
     }
-    state.profile = data || null;
+    state.isAdmin = Boolean(!adminRes.error && adminRes.data && adminRes.data.user_id);
+    if (state.profile) {
+      await refreshFollows();
+    } else {
+      state.followingIds = new Set();
+      state.followingProfiles = [];
+    }
     return state.profile;
   }
 
@@ -116,6 +164,9 @@
         }, 0);
       } else {
         state.profile = null;
+        state.isAdmin = false;
+        state.followingIds = new Set();
+        state.followingProfiles = [];
         notify();
       }
     });
@@ -195,6 +246,9 @@
     await state.client.auth.signOut();
     state.user = null;
     state.profile = null;
+    state.isAdmin = false;
+    state.followingIds = new Set();
+    state.followingProfiles = [];
     notify();
   }
 
@@ -209,7 +263,7 @@
         .from("profiles")
         .update({ username: cleanName, updated_at: new Date().toISOString() })
         .eq("id", state.user.id)
-        .select("id, username, current_streak, best_streak, best_score, games_played, last_daily_key")
+        .select(PROFILE_COLS)
         .single();
       if (error) throw new Error(friendlyError(error));
       state.profile = data;
@@ -217,13 +271,140 @@
       const { data, error } = await state.client
         .from("profiles")
         .insert({ id: state.user.id, username: cleanName })
-        .select("id, username, current_streak, best_streak, best_score, games_played, last_daily_key")
+        .select(PROFILE_COLS)
         .single();
       if (error) throw new Error(friendlyError(error));
       state.profile = data;
     }
     notify();
     return state.profile;
+  }
+
+  async function updateProfileCustomization({ avatar_color, avatar_icon, bio }) {
+    if (!state.client || !state.user || !state.profile) throw new Error("Vous devez être connecté.");
+    const cleanColor = /^#[0-9a-fA-F]{6}$/.test(avatar_color || "") ? avatar_color : "#9c331c";
+    const cleanIcon = String(avatar_icon || "").trim().slice(0, 8);
+    const cleanBio = String(bio || "").trim().slice(0, 60);
+    const { data, error } = await state.client
+      .from("profiles")
+      .update({
+        avatar_color: cleanColor,
+        avatar_icon: cleanIcon,
+        bio: cleanBio,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", state.user.id)
+      .select(PROFILE_COLS)
+      .single();
+    if (error) throw new Error(friendlyError(error));
+    state.profile = data;
+    notify();
+    return state.profile;
+  }
+
+  async function getPublicProfile(userId) {
+    if (!state.client || !userId) return null;
+    const [profRes, scoresRes] = await Promise.all([
+      state.client
+        .from("profiles")
+        .select(`${PROFILE_COLS}, created_at`)
+        .eq("id", userId)
+        .maybeSingle(),
+      state.client
+        .from("daily_scores")
+        .select("day_key, total_score, geo_score, time_score, rounds")
+        .eq("user_id", userId)
+        .order("day_key", { ascending: false })
+        .limit(200),
+    ]);
+    if (profRes.error || !profRes.data) return null;
+    return {
+      profile: profRes.data,
+      scores: scoresRes.error ? [] : (scoresRes.data || []),
+    };
+  }
+
+  async function searchProfiles(query) {
+    if (!state.client) return [];
+    const q = String(query || "").trim();
+    if (q.length < 2) return [];
+    const { data, error } = await state.client
+      .from("profiles")
+      .select(PROFILE_COLS)
+      .ilike("username", `%${q}%`)
+      .order("games_played", { ascending: false })
+      .limit(15);
+    if (error) {
+      console.warn("searchProfiles error:", error);
+      return [];
+    }
+    return data || [];
+  }
+
+  async function followUser(targetUserId) {
+    if (!state.client || !state.user || !state.profile) {
+      throw new Error("Connectez-vous pour suivre des joueurs.");
+    }
+    if (!targetUserId || targetUserId === state.user.id) return false;
+    const { error } = await state.client
+      .from("follows")
+      .insert({ follower_id: state.user.id, following_id: targetUserId });
+    if (error && error.code !== "23505") throw new Error(friendlyError(error));
+    await refreshFollows();
+    notify();
+    return true;
+  }
+
+  async function unfollowUser(targetUserId) {
+    if (!state.client || !state.user) return false;
+    const { error } = await state.client
+      .from("follows")
+      .delete()
+      .eq("follower_id", state.user.id)
+      .eq("following_id", targetUserId);
+    if (error) throw new Error(friendlyError(error));
+    await refreshFollows();
+    notify();
+    return true;
+  }
+
+  async function getAnnouncement() {
+    if (!state.client) return "";
+    const { data, error } = await state.client
+      .from("app_settings")
+      .select("value")
+      .eq("key", "announcement")
+      .maybeSingle();
+    if (error || !data) return "";
+    return String(data.value || "").trim();
+  }
+
+  async function adminGetOverview(todayKey) {
+    if (!state.client || !state.user) throw new Error("Accès administrateur requis.");
+    const { data, error } = await state.client.rpc("admin_get_overview", { p_today: todayKey });
+    if (error) throw new Error(friendlyError(error));
+    return data;
+  }
+
+  async function adminDeleteScore(scoreId) {
+    if (!state.client || !state.user) throw new Error("Accès administrateur requis.");
+    const { error } = await state.client.rpc("admin_delete_score", { p_score_id: scoreId });
+    if (error) throw new Error(friendlyError(error));
+  }
+
+  async function adminRenameUser(userId, newUsername) {
+    if (!state.client || !state.user) throw new Error("Accès administrateur requis.");
+    const { error } = await state.client.rpc("admin_rename_user", {
+      p_user_id: userId,
+      p_new_username: newUsername,
+    });
+    if (error) throw new Error(friendlyError(error));
+  }
+
+  async function adminSetAnnouncement(message) {
+    if (!state.client || !state.user) throw new Error("Accès administrateur requis.");
+    const { error } = await state.client.rpc("admin_set_announcement", { p_message: message });
+    if (error) throw new Error(friendlyError(error));
   }
 
   async function getMyDailyScore(dayKey) {
@@ -288,7 +469,7 @@
     if (!state.client) return null;
     const { data, error } = await state.client
       .from("daily_scores")
-      .select("user_id, total_score, geo_score, time_score, created_at, profiles(username, current_streak)")
+      .select("user_id, total_score, geo_score, time_score, created_at, profiles(username, current_streak, avatar_color, avatar_icon, bio)")
       .eq("day_key", dayKey)
       .order("total_score", { ascending: false })
       .order("created_at", { ascending: true })
@@ -304,10 +485,14 @@
       userId: r.user_id,
       username: r.profiles?.username || "Joueur",
       streak: r.profiles?.current_streak || 0,
+      avatarColor: r.profiles?.avatar_color || "#9c331c",
+      avatarIcon: r.profiles?.avatar_icon || "",
+      bio: r.profiles?.bio || "",
       total: r.total_score,
       geo: r.geo_score,
       time: r.time_score,
       isMe: Boolean(state.user && r.user_id === state.user.id),
+      isFriend: Boolean(state.followingIds.has(r.user_id)),
     }));
 
     const scores = rows.map((r) => r.total);
@@ -319,6 +504,7 @@
       totalPlayers: rows.length,
       avg,
       scores,
+      allRows: rows,
       top: rows.slice(0, 30),
       myRow,
     };
@@ -326,10 +512,10 @@
 
   async function exportMyData() {
     if (!state.client || !state.user) throw new Error("Vous devez être connecté.");
-    const [profRes, scoresRes] = await Promise.all([
+    const [profRes, scoresRes, followsRes] = await Promise.all([
       state.client
         .from("profiles")
-        .select("id, username, current_streak, best_streak, best_score, games_played, last_daily_key, created_at, updated_at")
+        .select(`${PROFILE_COLS}, created_at, updated_at`)
         .eq("id", state.user.id)
         .maybeSingle(),
       state.client
@@ -337,6 +523,10 @@
         .select("day_key, total_score, geo_score, time_score, rounds, created_at")
         .eq("user_id", state.user.id)
         .order("day_key", { ascending: false }),
+      state.client
+        .from("follows")
+        .select("following_id, created_at")
+        .eq("follower_id", state.user.id),
     ]);
     if (profRes.error) throw new Error(friendlyError(profRes.error));
     if (scoresRes.error) throw new Error(friendlyError(scoresRes.error));
@@ -349,6 +539,7 @@
         created_at: state.user.created_at,
       },
       profile: profRes.data || null,
+      following: followsRes.error ? [] : (followsRes.data || []),
       daily_scores: scoresRes.data || [],
     };
   }
@@ -377,6 +568,10 @@
     onChange,
     getUser: () => state.user,
     getProfile: () => state.profile,
+    isAdmin: () => state.isAdmin,
+    isFollowing: (uid) => state.followingIds.has(uid),
+    getFollowing: () => [...state.followingProfiles],
+    getFollowingIds: () => new Set(state.followingIds),
     isRecoveryMode: () => state.recoveryMode,
     cancelRecovery: () => { state.recoveryMode = false; notify(); },
     isReady: () => Boolean(state.client),
@@ -387,7 +582,18 @@
     signUpPassword,
     signOut,
     saveUsername,
+    updateProfileCustomization,
     refreshProfile,
+    refreshFollows,
+    getPublicProfile,
+    searchProfiles,
+    followUser,
+    unfollowUser,
+    getAnnouncement,
+    adminGetOverview,
+    adminDeleteScore,
+    adminRenameUser,
+    adminSetAnnouncement,
     getMyDailyScore,
     getMyHistory,
     submitDailyScore,
